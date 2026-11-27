@@ -17,7 +17,7 @@ import { useDashboardContext } from "@/hooks/useDashboardContext";
 import { useDummyStudent } from "@/hooks/useDummyStudent";
 import { useCartCheckout } from "@/hooks/useCartCheckout";
 import { useSchoolCurrency } from "@/hooks/useStudentCart";
-import { ONBOARDING_STATUS_KEY } from "@/hooks/useOnboardingGate";
+import { forgetOnboardingCheck } from "@/hooks/useOnboardingGate";
 import { getWelcomeDetails, saveTimezone } from "@/services/onboardingGateApi";
 import { callServer } from "@/utils/serverCall";
 
@@ -47,7 +47,9 @@ export function OnboardingWelcome() {
     refetchOnWindowFocus: false,
     retry: false,
   });
-  const data = query.data;
+  // Only this visit's own answer decides the screen (an answer cached from an earlier visit is from before the step was saved).
+  const current = query.isSuccess && query.isFetchedAfterMount;
+  const data = current ? query.data : null;
   const step = !data ? null : data.paymentOverDue ? "overdue" : data.timezone ? "timezone" : "done";
   // Dummy mode has no welcome steps. "done" also covers the Azure user layer (no Next.js screen): back on
   // /student the gate sends it to the legacy page.
@@ -55,8 +57,8 @@ export function OnboardingWelcome() {
 
   useEffect(() => {
     if (!leaving || !context) return;
-    // The gate cached "pending" for this tab: drop it so the dashboard checks again.
-    queryClient.removeQueries({ queryKey: [ONBOARDING_STATUS_KEY] });
+    // The gate's answers (its cache and the start-up batch's) were from before this page: make it ask again.
+    forgetOnboardingCheck(queryClient, context.userId);
     router.replace(`/${context.schoolUUID}/student`);
   }, [leaving, context, queryClient, router]);
 
@@ -68,7 +70,7 @@ export function OnboardingWelcome() {
       </div>
     );
   }
-  if (!live || query.isPending || leaving) return <OnboardingCardSkeleton />;
+  if (!live || !current || leaving) return <OnboardingCardSkeleton />;
 
   return (
     <div className="mx-auto w-full max-w-6xl px-3 py-6 sm:px-4">
@@ -82,7 +84,7 @@ export function OnboardingWelcome() {
             // keeps cached data. Load them again before leaving, so the dashboard opens in the zone just saved.
             await queryClient.invalidateQueries({ queryKey: ["student-dashboard-details"] });
             queryClient.removeQueries({ queryKey: ["student-dashboard-data"] });
-            queryClient.removeQueries({ queryKey: [ONBOARDING_STATUS_KEY] });
+            forgetOnboardingCheck(queryClient, context?.userId);
             query.refetch();
           }}
         />

@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { ActionButton, Card, SupportCard } from "@/components/re-enrollment/ReEnrollmentParts";
 import { useDashboardContext } from "@/hooks/useDashboardContext";
 import { useDummyStudent } from "@/hooks/useDummyStudent";
-import { ONBOARDING_STATUS_KEY } from "@/hooks/useOnboardingGate";
+import { forgetOnboardingCheck } from "@/hooks/useOnboardingGate";
 import { bookSystemTraining, getSetupDetails, getTrainingSlots, saveAcademicYearStart } from "@/services/onboardingGateApi";
 import { callServer } from "@/utils/serverCall";
 import { logoutEverywhere } from "@/utils/logout";
@@ -100,14 +100,18 @@ export function OnboardingSetup() {
   });
   const setup = query.data?.setup ?? null;
   const plan = useMemo(() => (booked ? { step: "done", dateTime: booked } : planFor(setup)), [setup, booked]);
+  // Only this visit's own answer decides the screen: an answer cached from an earlier visit (before the training was booked)
+  // showed "Book Your school system training" again for a moment when the student came back here.
+  const current = query.isSuccess && query.isFetchedAfterMount;
 
   const schoolUUID = context?.schoolUUID;
+  const userId = context?.userId;
   const goToDashboard = useCallback(() => {
-    // The gate cached "pending" for this tab: drop it so the dashboard checks again.
-    queryClient.removeQueries({ queryKey: [ONBOARDING_STATUS_KEY] });
+    // The gate's answers (its cache and the start-up batch's) were from before this page: make it ask again.
+    forgetOnboardingCheck(queryClient, userId);
     router.replace(`/${schoolUUID}/student`);
-  }, [queryClient, router, schoolUUID]);
-  const leaving = (dummy.settled && dummy.enabled) || (query.isSuccess && plan.step === "leave");
+  }, [queryClient, router, schoolUUID, userId]);
+  const leaving = (dummy.settled && dummy.enabled) || (current && plan.step === "leave");
   useEffect(() => {
     // Nothing to set up here: back to the dashboard (the gate re-checks).
     if (leaving && schoolUUID) goToDashboard();
@@ -121,7 +125,7 @@ export function OnboardingSetup() {
       </div>
     );
   }
-  if (!live || query.isPending || leaving) {
+  if (!live || !current || leaving) {
     // Inline (not the dark full-screen overlay): the frame's logo / name sit above and would be dimmed while loading.
     return (
       <div role="status" aria-live="polite" className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-primary">

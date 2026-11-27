@@ -88,6 +88,14 @@ export const viaTier2 = (userId, part, pick, fallback) => take(tier2(userId), pa
 export const viaTier3 = (userId, part, pick, fallback) => take(tier3(userId), part, pick, fallback);
 
 /**
+ * A part a save has just made out of date (e.g. the onboarding check after a step was finished): never hand it out, so whoever asks
+ * next asks the backend. Needed when the batch was loaded but that part was not taken yet (the page that loaded it does not read it).
+ */
+export function skipBootstrapPart(part) {
+  for (const tier of Object.values(state.tiers)) tier?.used.add(part);
+}
+
+/**
  * Something slow that nothing on screen waits for (the profile photo, the Complete Your Profile check): it runs once the
  * batches are in, so it never holds the queue in front of them. It does not start tier 3 itself (the header is on every page).
  */

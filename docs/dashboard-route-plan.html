@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard Route Plan</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --ink: #14171c; --muted: #5b6370; --line: #d9dde3;
+    --accent: #2f6fed; --accent-soft: #e8efff;
+    --ok: #1f8a4c; --ok-soft: #e4f5eb;
+    --warn: #b26a00; --warn-soft: #fff3dc;
+    --bad: #c23434; --bad-soft: #fde8e8;
+    --code: #eef1f5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f1216; --card: #171b21; --ink: #e8ebef; --muted: #9aa3ae; --line: #2b313a;
+      --accent: #6b9bff; --accent-soft: #1b2740;
+      --ok: #4cc27f; --ok-soft: #15291e;
+      --warn: #f0b34a; --warn-soft: #2e2412;
+      --bad: #ff7676; --bad-soft: #331818;
+      --code: #20252d;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0f1216; --card: #171b21; --ink: #e8ebef; --muted: #9aa3ae; --line: #2b313a;
+    --accent: #6b9bff; --accent-soft: #1b2740;
+    --ok: #4cc27f; --ok-soft: #15291e;
+    --warn: #f0b34a; --warn-soft: #2e2412;
+    --bad: #ff7676; --bad-soft: #331818;
+    --code: #20252d;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 1.7rem; margin: 0 0 4px; }
+  h2 { font-size: 1.2rem; margin: 40px 0 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+  h3 { font-size: 1rem; margin: 0 0 6px; }
+  p { margin: 0 0 10px; }
+  .sub { color: var(--muted); margin-bottom: 20px; }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; font-size: .88em;
+    font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+  pre { background: var(--code); padding: 14px; border-radius: 8px; overflow-x: auto; font-size: .85rem; line-height: 1.45; margin: 0; }
+  pre code { background: none; padding: 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  .callout { border-left: 4px solid var(--bad); background: var(--bad-soft); border-radius: 8px; padding: 14px 16px; }
+  .callout.ok { border-color: var(--ok); background: var(--ok-soft); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 720px) { .grid2 { grid-template-columns: 1fr; } }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--accent-soft); font-size: .85rem; }
+  tr:last-child td { border-bottom: 0; }
+  .tablewrap { overflow-x: auto; }
+  .tag { display: inline-block; font-weight: 700; font-family: ui-monospace, Consolas, monospace;
+    background: var(--accent); color: #fff; border-radius: 6px; padding: 0 8px; }
+  figure { margin: 0; }
+  .chart { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; overflow-x: auto; }
+  .chart svg { display: block; width: 100%; min-width: 600px; height: auto; }
+  figcaption { color: var(--muted); font-size: .85rem; margin-top: 6px; }
+  .phases { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+  .phase .num { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
+    background: var(--accent); color: #fff; font-weight: 700; font-size: .85rem; margin-right: 8px; }
+  .phase ul { margin: 8px 0 0; padding-left: 18px; }
+  .phase li { margin-bottom: 4px; }
+  .q { counter-increment: q; }
+  ol.qs { padding-left: 20px; }
+  ol.qs li { margin-bottom: 8px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: .82rem; color: var(--muted); margin-top: 8px; }
+  .legend span::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; border: 2px solid; }
+  .lg-p::before { background: var(--accent-soft); border-color: var(--accent) !important; }
+  .lg-d::before { background: var(--warn-soft); border-color: var(--warn) !important; }
+  .lg-o::before { background: var(--ok-soft); border-color: var(--ok) !important; }
+  .lg-x::before { background: var(--bad-soft); border-color: var(--bad) !important; }
+
+  /* SVG flowchart styles */
+  .fc text { fill: var(--ink); font: 13px system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .fc .t2 { fill: var(--muted); font-size: 11.5px; font-family: ui-monospace, Consolas, monospace; }
+  .fc .lbl { fill: var(--muted); font-size: 12px; font-weight: 700; }
+  .fc .p { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+  .fc .d { fill: var(--warn-soft); stroke: var(--warn); stroke-width: 1.5; }
+  .fc .o { fill: var(--ok-soft); stroke: var(--ok); stroke-width: 1.5; }
+  .fc .x { fill: var(--bad-soft); stroke: var(--bad); stroke-width: 1.5; }
+  .fc .ln { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+  .fc .ah { fill: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Dashboard Route Plan</h1>
+  <p class="sub">sms-next · <code>/{schoolUUID}/dashboard/{e|m|h|t|p|a}/{moduleName}</code> · Next.js 16.4.6 · backend (is-rest-api) mein koi change nahi · 2026-11-28</p>
+
+  <h2>Naye URLs</h2>
+  <div class="tablewrap">
+  <table>
+    <tr><th>Band</th><th>URL</th><th>Kis ke liye</th><th>Shell / look</th></tr>
+    <tr><td><span class="tag">e</span></td><td><code>/{school}/dashboard/e/{module}</code></td><td>Elementary student (K–5)</td><td>K5Shell · Playful</td></tr>
+    <tr><td><span class="tag">m</span></td><td><code>/{school}/dashboard/m/{module}</code></td><td>Middle student (6–8)</td><td>K5Shell · Balanced (k5-middle.css)</td></tr>
+    <tr><td><span class="tag">h</span></td><td><code>/{school}/dashboard/h/{module}</code></td><td>High student (9–12)</td><td>K5Shell · Mature (k5-mature.css)</td></tr>
+    <tr><td><span class="tag">t</span></td><td><code>/{school}/dashboard/t/{module}</code></td><td>Teacher</td><td>DashboardShell (abhi placeholder)</td></tr>
+    <tr><td><span class="tag">p</span></td><td><code>/{school}/dashboard/p/{module}</code></td><td>Parent</td><td>DashboardShell (abhi placeholder)</td></tr>
+    <tr><td><span class="tag">a</span></td><td><code>/{school}/dashboard/a/{module}</code></td><td>Baaki saare roles</td><td>DashboardShell (abhi placeholder)</td></tr>
+  </table>
+  </div>
+
+  <h2>Folder structure</h2>
+  <div class="grid2">
+    <pre><code>app/
+└── [school]/
+    └── (dashboard)/
+        ├── layout.jsx        ← header · sidebar · copyright
+        ├── DashboardChrome.jsx
+        └── dashboard/
+            ├── page.jsx      ← resolver (role → band)
+            ├── e/
+            │   ├── page.jsx  ← band home
+            │   └── [moduleName]/page.jsx
+            ├── m/  (same)
+            ├── h/  (same)
+            ├── t/  (same)
+            ├── p/  (same)
+            └── a/  (same)</code></pre>
+    <div class="card">
+      <h3>Abhi kya hai</h3>
+      <ul>
+        <li>Student modules <code>/{school}/student/{module}</code> pe hain: ~50 folders aur ek <code>[...module]</code> placeholder.</li>
+        <li>Grade runtime pe decide hota hai (<code>isK5</code> / <code>isMiddle</code> / <code>isHigh</code> in <code>hooks/useDashboardContext.js</code>). URL sab grades ka same hai.</li>
+        <li><code>(dashboard)/layout.jsx</code> mein <code>role="student"</code> hardcoded hai.</li>
+        <li><code>/student/…</code> URL ~103 files mein bante hain: sidebar, <code>router.push</code>, payment <code>returnUrl</code>, gates.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2>⚠️ Pehla blocker: rewrite</h2>
+  <div class="callout">
+    <p><code>next.config.mjs:57</code> mein <code>afterFiles</code> rewrite hai: <code>/:schoolId/dashboard/:path*</code> → backend.</p>
+    <p>Next 16.4.6 docs (<code>rewrites.md</code>) ke hisaab se <code>afterFiles</code> rewrites <b>dynamic routes se pehle</b> chalte hain. <code>[school]</code> dynamic route hai, isliye local proxy mode (<code>NEXT_PUBLIC_USE_LOCAL_PROXY=true</code>) mein naye dashboard ke saare URL Java backend pe chale jayenge.</p>
+  </div>
+  <div class="callout ok" style="margin-top:10px">
+    <p><b>Fix:</b> yeh entry <code>afterFiles</code> se hata do. Neeche wala <code>fallback: /:path*</code> already backend pe proxy karta hai, aur woh dynamic routes ke <b>baad</b> chalta hai. Naye pages pehle match honge aur backend ki <code>/dashboard/*</code> calls pehle jaisi chalti rahengi.</p>
+  </div>
+
+  <h2>Flow 1: Ek request kaise chalegi</h2>
+  <figure>
+    <div class="chart">
+      <svg class="fc" viewBox="0 0 820 780" role="img" aria-label="Request flow from browser to module render">
+        <defs>
+          <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="ah" d="M0,0 L10,5 L0,10 z"/>
+          </marker>
+        </defs>
+
+        <!-- A -->
+        <rect class="p" x="240" y="20" width="340" height="56" rx="10"/>
+        <text x="410" y="44" text-anchor="middle">Browser request</text>
+        <text class="t2" x="410" y="63" text-anchor="middle">/{school}/dashboard/{band}/{module}</text>
+        <line class="ln" x1="410" y1="76" x2="410" y2="108" marker-end="url(#ah)"/>
+
+        <!-- B -->
+        <rect class="d" x="240" y="110" width="340" height="60" rx="10"/>
+        <text x="410" y="135" text-anchor="middle">proxy.js: session valid hai?</text>
+        <text class="t2" x="410" y="154" text-anchor="middle">matcher + /:school/dashboard/:path*</text>
+        <line class="ln" x1="580" y1="140" x2="638" y2="140" marker-end="url(#ah)"/>
+        <text class="lbl" x="598" y="132">No</text>
+        <rect class="x" x="640" y="112" width="160" height="56" rx="10"/>
+        <text x="720" y="136" text-anchor="middle">Login / SSO</text>
+        <text class="t2" x="720" y="154" text-anchor="middle">session-out flow</text>
+        <line class="ln" x1="410" y1="170" x2="410" y2="203" marker-end="url(#ah)"/>
+        <text class="lbl" x="418" y="192">Yes</text>
+
+        <!-- C -->
+        <rect class="p" x="240" y="205" width="340" height="64" rx="10"/>
+        <text x="410" y="230" text-anchor="middle">next.config rewrites (afterFiles)</text>
+        <text class="t2" x="410" y="250" text-anchor="middle">dashboard rule hata diya → App Router pehle</text>
+        <line class="ln" x1="410" y1="269" x2="410" y2="303" marker-end="url(#ah)"/>
+
+        <!-- D -->
+        <rect class="d" x="240" y="305" width="340" height="60" rx="10"/>
+        <text x="410" y="330" text-anchor="middle">App route match hua?</text>
+        <text class="t2" x="410" y="349" text-anchor="middle">dashboard/{e|m|h|t|p|a}/[moduleName]</text>
+        <line class="ln" x1="240" y1="335" x2="202" y2="335" marker-end="url(#ah)"/>
+        <text class="lbl" x="208" y="327">No</text>
+        <rect class="p" x="20" y="300" width="180" height="70" rx="10"/>
+        <text x="110" y="324" text-anchor="middle">fallback rewrite</text>
+        <text class="t2" x="110" y="342" text-anchor="middle">→ Java backend</text>
+        <text class="t2" x="110" y="358" text-anchor="middle">/{school}/dashboard/*</text>
+        <line class="ln" x1="410" y1="365" x2="410" y2="398" marker-end="url(#ah)"/>
+        <text class="lbl" x="418" y="387">Yes</text>
+
+        <!-- E -->
+        <rect class="p" x="240" y="400" width="340" height="64" rx="10"/>
+        <text x="410" y="425" text-anchor="middle">(dashboard)/layout.jsx → DashboardChrome</text>
+        <text class="t2" x="410" y="445" text-anchor="middle">header · sidebar · copyright (band → shell)</text>
+        <line class="ln" x1="410" y1="464" x2="410" y2="498" marker-end="url(#ah)"/>
+
+        <!-- F -->
+        <rect class="d" x="240" y="500" width="340" height="60" rx="10"/>
+        <text x="410" y="525" text-anchor="middle">URL band = session band?</text>
+        <text class="t2" x="410" y="544" text-anchor="middle">jaise K5 student ne /h/… khola</text>
+        <line class="ln" x1="580" y1="530" x2="638" y2="530" marker-end="url(#ah)"/>
+        <text class="lbl" x="598" y="522">No</text>
+        <rect class="x" x="640" y="502" width="160" height="56" rx="10"/>
+        <text x="720" y="526" text-anchor="middle">router.replace</text>
+        <text class="t2" x="720" y="544" text-anchor="middle">sahi band URL</text>
+        <line class="ln" x1="410" y1="560" x2="410" y2="593" marker-end="url(#ah)"/>
+        <text class="lbl" x="418" y="582">Yes</text>
+
+        <!-- G -->
+        <rect class="d" x="240" y="595" width="340" height="60" rx="10"/>
+        <text x="410" y="620" text-anchor="middle">moduleRegistry mein module hai?</text>
+        <text class="t2" x="410" y="639" text-anchor="middle">registry[band][moduleName]</text>
+        <line class="ln" x1="580" y1="625" x2="638" y2="625" marker-end="url(#ah)"/>
+        <text class="lbl" x="598" y="617">No</text>
+        <rect class="x" x="640" y="597" width="160" height="56" rx="10"/>
+        <text x="720" y="621" text-anchor="middle">Placeholder</text>
+        <text class="t2" x="720" y="639" text-anchor="middle">"migrating soon"</text>
+        <line class="ln" x1="410" y1="655" x2="410" y2="688" marker-end="url(#ah)"/>
+        <text class="lbl" x="418" y="677">Yes</text>
+
+        <!-- H -->
+        <rect class="o" x="240" y="690" width="340" height="64" rx="10"/>
+        <text x="410" y="715" text-anchor="middle">Module render</text>
+        <text class="t2" x="410" y="735" text-anchor="middle">next/dynamic + shadcn Skeleton</text>
+      </svg>
+    </div>
+    <div class="legend"><span class="lg-p">Step</span><span class="lg-d">Decision</span><span class="lg-o">Result</span><span class="lg-x">Redirect / stop</span></div>
+    <figcaption>Har dashboard URL ka raasta: auth → rewrite → App Router → layout → band guard → module.</figcaption>
+  </figure>
+
+  <h2>Flow 2: Login ke baad sahi band kaise milega</h2>
+  <figure>
+    <div class="chart">
+      <svg class="fc" viewBox="0 0 820 540" role="img" aria-label="Landing resolver flow from role to band URL">
+        <defs>
+          <marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="ah" d="M0,0 L10,5 L0,10 z"/>
+          </marker>
+        </defs>
+
+        <rect class="p" x="40" y="20" width="320" height="60" rx="10"/>
+        <text x="200" y="45" text-anchor="middle">Login / proceed-to-dashboard</text>
+        <text class="t2" x="200" y="64" text-anchor="middle">→ /{school}/dashboard</text>
+
+        <rect class="p" x="460" y="20" width="320" height="60" rx="10"/>
+        <text x="620" y="45" text-anchor="middle">Purana URL (bookmark, email, payment)</text>
+        <text class="t2" x="620" y="64" text-anchor="middle">/{school}/student/{module} → redirect</text>
+
+        <path class="ln" d="M200,80 V100 H380 V118" marker-end="url(#ah2)"/>
+        <path class="ln" d="M620,80 V100 H440 V118" marker-end="url(#ah2)"/>
+
+        <rect class="p" x="240" y="120" width="340" height="60" rx="10"/>
+        <text x="410" y="145" text-anchor="middle">dashboard/page.jsx (resolver)</text>
+        <text class="t2" x="410" y="164" text-anchor="middle">session se role + gradeBand, module saath rakhe</text>
+        <line class="ln" x1="410" y1="180" x2="410" y2="208" marker-end="url(#ah2)"/>
+
+        <rect class="d" x="290" y="210" width="240" height="50" rx="10"/>
+        <text x="410" y="240" text-anchor="middle">Session role?</text>
+
+        <path class="ln" d="M410,260 V288"/>
+        <path class="ln" d="M110,288 H715"/>
+        <line class="ln" x1="110" y1="288" x2="110" y2="318" marker-end="url(#ah2)"/>
+        <line class="ln" x1="315" y1="288" x2="315" y2="318" marker-end="url(#ah2)"/>
+        <line class="ln" x1="515" y1="288" x2="515" y2="318" marker-end="url(#ah2)"/>
+        <line class="ln" x1="715" y1="288" x2="715" y2="318" marker-end="url(#ah2)"/>
+
+        <rect class="d" x="20" y="320" width="180" height="60" rx="10"/>
+        <text x="110" y="345" text-anchor="middle">Student</text>
+        <text class="t2" x="110" y="364" text-anchor="middle">gradeBand?</text>
+
+        <rect class="o" x="230" y="320" width="170" height="60" rx="10"/>
+        <text x="315" y="345" text-anchor="middle">Teacher</text>
+        <text class="t2" x="315" y="364" text-anchor="middle">/dashboard/t</text>
+
+        <rect class="o" x="430" y="320" width="170" height="60" rx="10"/>
+        <text x="515" y="345" text-anchor="middle">Parent</text>
+        <text class="t2" x="515" y="364" text-anchor="middle">/dashboard/p</text>
+
+        <rect class="o" x="630" y="320" width="170" height="60" rx="10"/>
+        <text x="715" y="345" text-anchor="middle">Baaki roles</text>
+        <text class="t2" x="715" y="364" text-anchor="middle">/dashboard/a</text>
+
+        <path class="ln" d="M110,380 V408"/>
+        <path class="ln" d="M110,408 H510"/>
+        <line class="ln" x1="110" y1="408" x2="110" y2="438" marker-end="url(#ah2)"/>
+        <line class="ln" x1="310" y1="408" x2="310" y2="438" marker-end="url(#ah2)"/>
+        <line class="ln" x1="510" y1="408" x2="510" y2="438" marker-end="url(#ah2)"/>
+
+        <rect class="o" x="20" y="440" width="180" height="60" rx="10"/>
+        <text x="110" y="465" text-anchor="middle">ELEMENTARY</text>
+        <text class="t2" x="110" y="484" text-anchor="middle">/dashboard/e</text>
+
+        <rect class="o" x="220" y="440" width="180" height="60" rx="10"/>
+        <text x="310" y="465" text-anchor="middle">MIDDLE</text>
+        <text class="t2" x="310" y="484" text-anchor="middle">/dashboard/m</text>
+
+        <rect class="o" x="420" y="440" width="180" height="60" rx="10"/>
+        <text x="510" y="465" text-anchor="middle">HIGH</text>
+        <text class="t2" x="510" y="484" text-anchor="middle">/dashboard/h</text>
+
+        <rect class="d" x="630" y="440" width="170" height="60" rx="10"/>
+        <text x="715" y="465" text-anchor="middle">Middle/High flag OFF?</text>
+        <text class="t2" x="715" y="484" text-anchor="middle">Question 2 dekho</text>
+        <path class="ln" d="M600,470 H628" stroke-dasharray="4 4"/>
+      </svg>
+    </div>
+    <figcaption>Ek hi resolver page login aur purane <code>/student</code> URLs dono ko sahi band pe bhejta hai.</figcaption>
+  </figure>
+
+  <h2>Phases</h2>
+  <div class="phases">
+    <div class="card phase"><h3><span class="num">1</span>Route skeleton + config</h3>
+      <ul>
+        <li><code>dashboard/{e,m,h,t,p,a}/[moduleName]/page.jsx</code> + har band ka home <code>page.jsx</code></li>
+        <li><code>dashboard/page.jsx</code> resolver (Flow 2)</li>
+        <li><code>next.config.mjs</code> se <code>/:schoolId/dashboard/:path*</code> afterFiles rule hatao</li>
+        <li><code>proxy.js</code> matcher mein <code>/:school/dashboard/:path*</code></li>
+      </ul></div>
+    <div class="card phase"><h3><span class="num">2</span>Layout: header, sidebar, copyright</h3>
+      <ul>
+        <li><code>DashboardChrome</code> band URL segment se lega (<code>useSelectedLayoutSegments</code>), hardcoded role se nahi</li>
+        <li>e/m/h → K5Shell + skin · t/p/a → DashboardShell</li>
+        <li>Band guard: mismatch pe <code>router.replace</code></li>
+      </ul></div>
+    <div class="card phase"><h3><span class="num">3</span>Module registry</h3>
+      <ul>
+        <li><code>lib/dashboard/moduleRegistry.js</code>: band + moduleName → component (<code>next/dynamic</code>)</li>
+        <li>e/m/h same components share karein</li>
+        <li>Na mile to placeholder dikhe</li>
+        <li>Nested modules (re-enrollment) ke liye <code>[moduleName]/[[...rest]]</code></li>
+      </ul></div>
+    <div class="card phase"><h3><span class="num">4</span>URL builder</h3>
+      <ul>
+        <li><code>dashboardHref(school, band, module)</code> helper</li>
+        <li>Sidebar ka <code>segment</code> backend MODULES/USER_RIGHTS se hi aayega, sirf href badlega</li>
+        <li>~103 purani <code>/student/…</code> jagahon pe yahi helper</li>
+      </ul></div>
+    <div class="card phase"><h3><span class="num">5</span>Purane URLs</h3>
+      <ul>
+        <li><code>/{school}/student/*</code> → resolver → <code>/{school}/dashboard/{band}/*</code></li>
+        <li>Backend rewrites (enrollment, submit-application, proceed-to-dashboard) wahi rahenge</li>
+      </ul></div>
+    <div class="card phase"><h3><span class="num">6</span>t / p / a</h3>
+      <ul>
+        <li>Abhi placeholder pages, usi chrome ke andar</li>
+        <li>Baad mein role-wise modules registry mein add honge</li>
+      </ul></div>
+    <div class="card phase"><h3><span class="num">7</span>Verify</h3>
+      <ul>
+        <li><code>eslint</code> + <code>next build</code></li>
+        <li>Browser: e, m, h test students</li>
+        <li>Viewports: desktop, 375, 768</li>
+        <li>Local proxy ON aur OFF dono modes</li>
+      </ul></div>
+  </div>
+
+  <h2>Aapse confirm karna hai</h2>
+  <div class="card">
+    <ol class="qs">
+      <li><b><code>a</code> mein kaun se roles?</b> Admin, counsellor, accountant waghera, ya teacher/parent ke alawa sab?</li>
+      <li><b>Middle/High flag OFF ho to?</b> Abhi env flag off hone pe grade 6–12 ko purana DashboardShell milta hai. Tab URL <code>m</code>/<code>h</code> hi rahe, ya sabko <code>e</code>?</li>
+      <li><b>Band ka home kya ho?</b> <code>/dashboard/e</code> khud home ho, ya <code>/dashboard/e/home</code>?</li>
+      <li><b><code>/student/*</code> ka kya karein?</b> Redirect rakhein, ya hata dein?</li>
+    </ol>
+  </div>
+</main>
+</body>
+</html>

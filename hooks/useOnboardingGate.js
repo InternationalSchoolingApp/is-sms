@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { getOnboardingStatus } from "@/services/onboardingGateApi";
 import { callServer } from "@/utils/serverCall";
-import { viaTier1 } from "@/utils/dashboardBootstrap";
+import { skipBootstrapPart, viaTier1 } from "@/utils/dashboardBootstrap";
 import { useDummyStudent } from "@/hooks/useDummyStudent";
 import { legacyDashboardUrl } from "@/utils/backendOrigin";
 
@@ -75,6 +75,21 @@ function writeHint(userId, target) {
   } catch {
     // storage unavailable: the loading screen just stays the dashboard's
   }
+}
+
+/**
+ * An onboarding page is sending the student back to the dashboard (a step was saved, or nothing is left): make the gate ask the
+ * backend again. Drops
+ *   - the gate's cached answer for this tab;
+ *   - the start-up batch's onboarding answer. When the onboarding page itself was the first page loaded (a refresh on
+ *     /student/setup, a new tab), the batch was loaded there BEFORE the save and nobody took that part; the gate took it on the
+ *     way back ("setup still pending") and sent the student straight back to the step they had just finished;
+ *   - the "sent there last time" hint, so the dashboard is not loaded behind the onboarding page's skeleton.
+ */
+export function forgetOnboardingCheck(queryClient, userId) {
+  queryClient.removeQueries({ queryKey: [QUERY_KEY] });
+  skipBootstrapPart("onboarding");
+  if (userId) writeHint(userId, null);
 }
 
 // Same order as legacy additionalLayer.js: overdue fee, Azure user, time zone, then Dashboard Setup.
