@@ -29,6 +29,8 @@ export const APPEARANCE_OPTIONS = {
   gradeLook: ["auto", "playful", "balanced", "mature"],
   // The Christmas (25 December) theme: snow, music and decorations (components/k5/christmas).
   christmas: ["on", "off"],
+  // "Pick your pointer" (mockup): the mouse arrow and the little trail it leaves (components/appearance/PointerTrail.jsx).
+  pointer: ["normal", "rocket", "star", "wand", "block", "rainbow", "paw"],
 };
 
 // Decision 08: Light by default (System stays available in the dialog).
@@ -54,6 +56,8 @@ export const DEFAULT_APPEARANCE = {
   gameSound: "on",
   gradeLook: "auto",
   christmas: "on",
+  pointer: "normal",
+  buddyNames: {},
 };
 
 // School policy (admin CONFIGURATION keys arrive in Phase 4). Customization off = defaults
@@ -98,7 +102,7 @@ export const DYSLEXIA_OFF = { dyslexia: "off", font: "cute", reading: "normal", 
 
 // Buddy art colours (mockup) — body, arm, feet.
 export const BUDDIES = {
-  pico: { name: "Pico", color: "#2F7BF5", arm: "#1E66E0", feet: "#1747A6" },
+  pico: { name: "Magix", color: "#2F7BF5", arm: "#1E66E0", feet: "#1747A6" },
   penny: { name: "Penny", color: "#FFC531", arm: "#E0A800", feet: "#A15C1E" },
   booky: { name: "Booky", color: "#6A3FC4", arm: "#7D55D6", feet: "#4C2A94" },
   bolt: { name: "Bolt", color: "#13A89E", arm: "#5C6B8A", feet: "#3A475F" },
@@ -125,16 +129,59 @@ export const VOICE_SPEEDS = {
   fast: { name: "Fast", value: 1.2 },
 };
 
+// The six voice cards of "Buddy's voice" (mockup: Emma, Calm, Squeaky, Robot, Slow & clear, Cheerful). The mockup's cards are demo
+// voices; here each card is one of the real voices above at one speed, so a tap picks both. Cheerful is the default (heart, normal).
+export const VOICE_CARDS = [
+  { key: "emma", name: "Emma", voice: "emma", voiceSpeed: "normal" },
+  { key: "calm", name: "Calm", voice: "nicole", voiceSpeed: "slow" },
+  { key: "squeaky", name: "Squeaky", voice: "bella", voiceSpeed: "fast" },
+  { key: "robot", name: "Robot", voice: "adam", voiceSpeed: "normal" },
+  { key: "slow", name: "Slow & clear", voice: "george", voiceSpeed: "slow" },
+  { key: "cheerful", name: "Cheerful", voice: "heart", voiceSpeed: "normal" },
+];
+
+/** The voice card the saved voice + speed stands for (the exact pair, else the same voice); undefined when none fits. */
+export function voiceCardOf(voice, voiceSpeed) {
+  return VOICE_CARDS.find((c) => c.voice === voice && c.voiceSpeed === voiceSpeed) || VOICE_CARDS.find((c) => c.voice === voice);
+}
+
 /** The voice a request sends: {id, language, speed} for these preferences (unknown keys take the defaults). */
 export function voiceOf(voice, speed) {
   const v = VOICES[voice] || VOICES.heart;
   return { id: v.id, language: v.language, speed: (VOICE_SPEEDS[speed] || VOICE_SPEEDS.normal).value };
 }
 
+// The name a student gave a buddy (mockup "Your buddy's name"): up to 14 characters, one per buddy.
+export const BUDDY_NAME_MAX = 14;
+
+/** A typed buddy name: no control characters, at most BUDDY_NAME_MAX characters (an empty result means "the default name"). */
+export function cleanBuddyName(value) {
+  return String(value ?? "").replace(/[\u0000-\u001f\u007f<>]/g, "").slice(0, BUDDY_NAME_MAX);
+}
+
+function sanitizeBuddyNames(value) {
+  const source = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  const names = {};
+  Object.keys(BUDDIES).forEach((key) => {
+    const name = cleanBuddyName(source[key]).trim();
+    if (name) names[key] = name;
+  });
+  return names;
+}
+
+/** The name to show for a buddy: the student's own name for it, else its default (Pico, Penny...). */
+export function buddyNameOf(preferences, key = preferences?.buddy) {
+  const id = BUDDIES[key] ? key : "pico";
+  return preferences?.buddyNames?.[id] || BUDDIES[id].name;
+}
+
 /** Only allowlisted values survive; everything else takes the default. */
 export function sanitizeAppearance(value, defaults = DEFAULT_APPEARANCE) {
   const source = value && typeof value === "object" ? value : {};
-  return Object.fromEntries(
-    Object.entries(APPEARANCE_OPTIONS).map(([key, allowed]) => [key, allowed.includes(source[key]) ? source[key] : defaults[key]]),
-  );
+  return {
+    ...Object.fromEntries(
+      Object.entries(APPEARANCE_OPTIONS).map(([key, allowed]) => [key, allowed.includes(source[key]) ? source[key] : defaults[key]]),
+    ),
+    buddyNames: sanitizeBuddyNames(source.buddyNames ?? defaults.buddyNames),
+  };
 }
