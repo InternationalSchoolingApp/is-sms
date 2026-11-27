@@ -1,10 +1,12 @@
 "use server";
 
 import { hasBackendOrigin, resolveServerBackendOrigin } from "@/utils/backendOrigin";
+import { withSmsAuth } from "@/lib/auth/session";
 
 /**
- * JSON payment-response endpoints from PaymentResponseApiController.java.
- * Their shared base is /api/v1/{schoolId}/payment.
+ * JSON payment-response endpoints from PaymentResponseApiController.java:
+ * success at /api/v1/{schoolId}/common/{variant}, failure at
+ * /api/v1/{schoolId}/payment/response-failure/{customReference}.
  *
  * The response is the flattened set of model attributes the JSP reads —
  * `status` (SUCCESS/ERROR at the transport level), `responseStatus`
@@ -18,7 +20,7 @@ import { hasBackendOrigin, resolveServerBackendOrigin } from "@/utils/backendOri
  * as-is (the controller inspects them to decide which gateway's
  * paymentResponseX() to run: pgReferneceForStripe, id +
  * pgReferneceForAirwallex, resourcePath + pgReferneceForAFS, pgReferneceForYoco
- * + yocoToken, pgRefernece, UNIQUEUUID, paymentGateway, ...). Callers pass the
+ * + yocoToken, pgRefernece, paymentGateway, ...). Callers pass the
  * page's raw searchParams straight through, so nothing is dropped.
  */
 
@@ -39,7 +41,10 @@ const SUCCESS_ENDPOINTS = new Set([
 ]);
 
 async function getJson(url) {
-  const response = await fetch(url, { method: "GET" });
+  // /api/v1/{school}/common/*payment-response-success is not an open route on SMS: without the service key (and
+  // the signed-in user's token, when there is one) SMS refuses it with the visitor-token error, the gateway
+  // return is never verified, so the payment is never marked paid and the page ends up on the login page.
+  const response = await fetch(url, await withSmsAuth({ method: "GET" }));
   if (!response.ok) return null;
   const text = await response.text();
   if (!text) return null;
@@ -79,12 +84,12 @@ export async function getPaymentResponseSuccess(schoolUUID, endpointPath, params
 }
 
 /**
- * Failure: /payment/response-failure/{customReference}/{UNIQUEUUID}.
- * customReference and UNIQUEUUID are PATH segments; everything else
- * (paymentGateway, token, gateway signature fields, ...) rides in the query.
+ * Failure: /payment/response-failure/{customReference}. customReference is a PATH
+ * segment; everything else (paymentGateway, token, gateway signature fields, ...)
+ * rides in the query.
  */
-export async function getPaymentResponseFailure(schoolUUID, customReference, uniqueUuid, paramsString) {
-  const path = `payment/response-failure/${encodeURIComponent(customReference)}/${encodeURIComponent(uniqueUuid)}`;
+export async function getPaymentResponseFailure(schoolUUID, customReference, paramsString) {
+  const path = `payment/response-failure/${encodeURIComponent(customReference)}`;
   return getJson(`${await backendUrl(schoolUUID, path)}${buildQuery(paramsString)}`);
 }
 
@@ -110,11 +115,11 @@ export async function savePurchaseBrowserDetails(schoolUUID, userPaymentDetailsI
   if (!hasBackendOrigin() || !schoolUUID) return null;
   const url = `${baseUrl}/api/v1/${encodeURIComponent(schoolUUID)}/payment/${userPaymentDetailsId}/purchase-browser-details`;
   try {
-    const response = await fetch(url, {
+    const response = await fetch(url, await withSmsAuth({
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ browserDetails }),
-    });
+    }));
     return response.ok ? "OK" : null;
   } catch {
     return null;

@@ -1,19 +1,23 @@
 "use client"; // Error boundaries must be Client Components
 
 import { useEffect, useState } from "react";
+import { useSchoolName } from "@/hooks/useSchoolName";
+import { copyrightLine } from "@/utils/schoolBrand";
 import { getLastApiAttempt } from "@/utils/lastApiAttempt";
 import { SchoolLogo } from "@/components/student-enroll/SchoolLogo";
 import { goHomeFromErrorPage } from "@/utils/errorPageActions";
 import { reportErrorToBackend } from "@/utils/reportErrorToBackend";
+import { useSession } from "@/components/providers/AuthSessionProvider";
 
 export default function Error({ error }) {
   const [lastApiAttempt, setLastApiAttempt] = useState(null);
+  const { data: session } = useSession();
 
   useEffect(() => {
     console.error("Unhandled application error:", error);
     setLastApiAttempt(getLastApiAttempt());
-    reportErrorToBackend(error);
-  }, [error]);
+    reportErrorToBackend(error, session);
+  }, [error, session]);
 
   return (
     <main className="flex min-h-screen flex-col items-center bg-[#eef4fb] bg-gradient-to-b from-[#eaf2fc] via-[#eef5fc] to-[#e7f0fb] p-6">
@@ -26,7 +30,7 @@ export default function Error({ error }) {
           </p>
           <button
             type="button"
-            onClick={goHomeFromErrorPage}
+            onClick={() => goHomeFromErrorPage(session?.uniqueId)}
             className="mt-6 inline-block rounded-xl bg-primary px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-primary/90"
           >
             Go to homepage
@@ -39,21 +43,22 @@ export default function Error({ error }) {
   );
 }
 
-// No school context is available at this boundary (it sits above any
-// [school]-scoped route data), so these always show the generic
-// International Schooling brand/copyright rather than a specific school's.
+// No school route data is available at this boundary, so the school name comes from the sign-in
+// session when there is one (see useSchoolName) and is simply left out when there is not.
 export function ErrorPageHeader() {
+  const schoolName = useSchoolName();
   return (
     <div className="w-full py-2">
-      <SchoolLogo width={160} />
+      <SchoolLogo width={160} schoolName={schoolName} />
     </div>
   );
 }
 
 export function ErrorPageFooter() {
+  const schoolName = useSchoolName();
   return (
     <p className="py-4 text-center text-xs text-slate-500">
-      Copyright © {new Date().getFullYear()} - International Schooling - All Rights Reserved.
+      {copyrightLine(schoolName)}
     </p>
   );
 }

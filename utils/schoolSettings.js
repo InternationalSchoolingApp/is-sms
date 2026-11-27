@@ -2,6 +2,7 @@
 
 import { encodePayload } from "@/utils/payloadEncoding";
 import { hasBackendOrigin, resolveServerBackendOrigin } from "@/utils/backendOrigin";
+import { withSmsAuth } from "@/lib/auth/session";
 
 /**
  * Mirrors jquery.commonFunction.js's getSchoolSettingsLinks() (is-rest-api,
@@ -44,15 +45,53 @@ export async function getSchoolSettingsLinks(schoolNumericId) {
     throw new Error("getSchoolSettingsLinks: schoolNumericId is required (getPublicSchoolInfo must resolve first)");
   }
 
-  const response = await fetch(`${baseUrl}/${schoolNumericId}/api/v1/links`, {
+  // Signed-in call (SMS answers 401 to nobody): the wizard's student's token, like every other wizard call.
+  const response = await fetch(`${baseUrl}/${schoolNumericId}/api/v1/links`, await withSmsAuth({
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ payload: encodePayload({ schoolId: schoolNumericId }) }),
-  });
+  }));
   // A non-2xx response (e.g. a 404) can still have a valid-JSON body —
   // Spring's default error page is JSON — so `response.ok` must be
   // checked explicitly; parsing alone would "succeed" with a useless,
   // wrong-shaped object instead of surfacing the failure.
+  if (!response.ok) return null;
+  const text = await response.text();
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Mirrors CommonController#getSchoolSettingTechnical (is-rest-api,
+ * src/main/java/com/c2e/is/v1/controller/CommonController.java:570-580) —
+ * same `POST {schoolId}/api/v1/technical` endpoint, same AES-encoded
+ * `{schoolId: <numeric>}` body as getSchoolSettingsLinks above. Returns the
+ * raw SchoolSettingsTechnical entity JSON — the field of interest for
+ * per-school theming is `parentColor`, a JSON *string* (not an object) whose
+ * `rootcss` key holds a literal block of CSS (custom properties/rules) the
+ * legacy JSP injects verbatim as a <style> tag (BaseController.java:1044,
+ * jquery.commonFunction.js:929). Use utils/schoolColorTheme.js's
+ * extractRootCss() to parse it rather than JSON-parsing `parentColor`
+ * inline at each call site.
+ */
+export async function getSchoolSettingsTechnical(schoolNumericId) {
+  const baseUrl = await resolveServerBackendOrigin();
+  if (!hasBackendOrigin()) {
+    throw new Error("A backend origin (NEXT_PUBLIC_BACKEND_BASE_URL) is required");
+  }
+  if (schoolNumericId == null) {
+    throw new Error("getSchoolSettingsTechnical: schoolNumericId is required (getPublicSchoolInfo must resolve first)");
+  }
+
+  const response = await fetch(`${baseUrl}/${schoolNumericId}/api/v1/technical`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ payload: encodePayload({ schoolId: schoolNumericId }) }),
+  });
   if (!response.ok) return null;
   const text = await response.text();
   if (!text) return null;

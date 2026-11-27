@@ -1,4 +1,4 @@
-/**
+/** 
  * UAT-only "pick a backend" override — lets testers point this same
  * deployment at any of several UAT Spring Boot instances (different
  * IP:port combos) without a separate build/deploy per backend. Gated by
@@ -6,19 +6,68 @@
  * it's dead code (and inert even if a stray cookie exists) on production.
  * See components/common/BackendSwitcher.jsx for the picker UI.
  *
- * Stored as a plain (non-httpOnly) cookie, not localStorage: the login flow
- * (services/authApi.js's login()) must hit the SAME backend that served the
- * captcha image, and login() runs server-side (next-auth authorize()), so
- * the choice has to travel to the server. A cookie read via next/headers
- * does that; localStorage never leaves the browser. This cookie is only
- * ever read by OUR Next.js server to pick which origin string to call — it
- * is never forwarded to the backend itself, unlike the real session cookie.
+ * Stored as a plain (non-httpOnly) cookie, not localStorage: the server-side
+ * calls (Server Actions, /api/sso, the proxy) must hit the SAME backend the
+ * browser chose, so the choice has to travel to the server. A cookie read via
+ * next/headers does that; localStorage never leaves the browser. This cookie is
+ * only ever read by OUR Next.js server to pick which origin string to call — it
+ * is never forwarded to the backend itself.
  */
+import { UAT_BACKEND_URLS } from "../constant/UatBackendUrls.js";
+
 const BACKEND_OVERRIDE_COOKIE = "uat_backend_override";
 
+function deploymentMode() {
+  return String(process.env.NEXT_PUBLIC_DEPLOYMENT_MODE || "").trim().toUpperCase();
+}
+
 export function isBackendOverrideAllowed() {
-  const mode = String(process.env.NEXT_PUBLIC_DEPLOYMENT_MODE || "").trim().toUpperCase();
+  const mode = deploymentMode();
   return mode === "DEV" || mode === "UAT";
+}
+
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/**
+ * The backend origin an override names, if this deployment may use it; "" otherwise (and always "" on PROD).
+ *
+ * The server sends the signed-in user's SMS token and this server's X-Service-Key to whatever backend is chosen, and
+ * the override comes from places anybody can set: the `backend` query param (proxy.js, /api/sso), the Referer, and
+ * the uat_backend_override cookie. So its HOST must be a known one; the port is free, because UAT builds come up on
+ * new ports all the time and nobody should have to list each one. Known hosts:
+ *   - the host of this deployment's own backend (BACKEND_BASE_URL / NEXT_PUBLIC_BACKEND_BASE_URL);
+ *   - the hosts of the preset UAT instances (constant/UatBackendUrls.js: 164.52.203.90, 164.52.208.63, ...);
+ *   - extra hosts infra lists in NEXT_PUBLIC_EXTRA_BACKEND_URLS (comma-separated; a host or a URL, any port allowed)
+ *     — only needed for a brand-new UAT server/IP;
+ *   - on DEV only, this machine (localhost / 127.0.0.1 / [::1]).
+ */
+export function allowedBackendOverride(value) {
+  if (!isBackendOverrideAllowed()) return "";
+  const origin = parseBackendOrigin(typeof value === "string" ? value.trim() : value);
+  if (!origin) return "";
+  const host = new URL(origin).hostname;
+  if (knownBackendHosts().has(host)) return origin;
+  if (deploymentMode() === "DEV" && LOOPBACK_HOSTS.has(host)) return origin;
+  return "";
+}
+
+/** Hostnames (no port) a backend override may name; see allowedBackendOverride. */
+function knownBackendHosts() {
+  const hosts = new Set();
+  const entries = [
+    process.env.BACKEND_BASE_URL,
+    process.env.NEXT_PUBLIC_BACKEND_BASE_URL,
+    ...UAT_BACKEND_URLS,
+    ...String(process.env.NEXT_PUBLIC_EXTRA_BACKEND_URLS || "").split(","),
+  ];
+  for (const entry of entries) {
+    const text = String(entry || "").trim();
+    if (!text) continue;
+    // A bare host ("10.0.0.5") is accepted as well as a URL ("http://10.0.0.5:8100").
+    const origin = parseBackendOrigin(/^https?:\/\//i.test(text) ? text : `http://${text}`);
+    if (origin) hosts.add(new URL(origin).hostname);
+  }
+  return hosts;
 }
 
 export function getBackendOverrideCookieName() {
@@ -66,7 +115,8 @@ export function detectOriginatingBackend(request) {
     const refererUrl = new URL(referer);
     if (!/^https?:$/.test(refererUrl.protocol)) return "";
     if (refererUrl.origin === new URL(request.url).origin) return "";
-    return refererUrl.origin;
+    // Any site can be the Referer: only a backend this deployment may use counts.
+    return allowedBackendOverride(refererUrl.origin);
   } catch {
     return "";
   }
@@ -76,18 +126,29 @@ export function detectOriginatingBackend(request) {
 export function getClientBackendOverride() {
   if (!isBackendOverrideAllowed() || typeof document === "undefined") return "";
   const match = document.cookie.match(new RegExp(`(?:^|; )${BACKEND_OVERRIDE_COOKIE}=([^;]*)`));
-  return match ? decodeURIComponent(match[1]) : "";
+  if (!match) return "";
+  try {
+    return allowedBackendOverride(decodeURIComponent(match[1]));
+  } catch {
+    return "";
+  }
 }
 
-/** Client-only write/clear — used by the BackendSwitcher picker. */
+/**
+ * Client-only write/clear — used by the BackendSwitcher picker. Returns false (and writes nothing) for a backend
+ * this deployment may not use (see allowedBackendOverride).
+ */
 export function setClientBackendOverride(url) {
-  if (typeof document === "undefined") return;
+  if (typeof document === "undefined") return false;
   const trimmed = (url || "").trim().replace(/\/+$/, "");
   if (!trimmed) {
     document.cookie = `${BACKEND_OVERRIDE_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`;
-    return;
+    return true;
   }
-  document.cookie = `${BACKEND_OVERRIDE_COOKIE}=${encodeURIComponent(trimmed)}; Path=/; Max-Age=2592000; SameSite=Lax`;
+  const origin = allowedBackendOverride(trimmed);
+  if (!origin) return false;
+  document.cookie = `${BACKEND_OVERRIDE_COOKIE}=${encodeURIComponent(origin)}; Path=/; Max-Age=2592000; SameSite=Lax`;
+  return true;
 }
 
 /**
@@ -132,24 +193,24 @@ export function hasBackendOrigin() {
 }
 
 /**
- * Absolute URL for server-side callers (next-auth's authorize(), the
- * services/studentSignupApi.js functions reached through actions/*.js
- * Server Actions). Prefers BACKEND_BASE_URL — a server-only var (no
- * NEXT_PUBLIC_ prefix) that never reaches client JS — so server-side callers
- * stop depending on a client-exposed var for the same value. Falls back to
- * the existing NEXT_PUBLIC_BACKEND_BASE_URL/NEXTAUTH_URL logic so nothing
- * breaks for deployments that haven't set BACKEND_BASE_URL yet.
+ * Absolute URL for server-side callers (Server Actions, route handlers, the
+ * proxy). Prefers BACKEND_BASE_URL — a server-only var (no NEXT_PUBLIC_
+ * prefix) that never reaches client JS. Falls back to
+ * NEXT_PUBLIC_BACKEND_BASE_URL, or, in local-proxy mode, this app's own
+ * origin (APP_ORIGIN; NEXTAUTH_URL is still read as its old name).
  */
 export async function resolveServerBackendOrigin() {
   if (isBackendOverrideAllowed()) {
     const { cookies } = await import("next/headers");
-    const override = (await cookies()).get(BACKEND_OVERRIDE_COOKIE)?.value;
+    // The cookie is browser-set (and proxy.js sets it from a query param): only an allowed backend may receive the
+    // user's token and the service key that every server call carries.
+    const override = allowedBackendOverride((await cookies()).get(BACKEND_OVERRIDE_COOKIE)?.value);
     if (override) return override;
   }
   if (process.env.BACKEND_BASE_URL) return process.env.BACKEND_BASE_URL;
   const useLocalProxy = process.env.NEXT_PUBLIC_USE_LOCAL_PROXY === "true";
   if (!useLocalProxy) return process.env.NEXT_PUBLIC_BACKEND_BASE_URL;
-  return process.env.NEXTAUTH_URL;
+  return process.env.APP_ORIGIN || process.env.NEXTAUTH_URL;
 }
 
 /**
@@ -163,12 +224,13 @@ export function loginPageUrl(schoolUUID) {
 }
 
 /**
- * Appends a Base64URL JSON `payload` ({email, password}) to a Java login/logout URL. The Java login page
- * prefills from it when the cross-domain cookie (api/add-enrollment/login-credentials) can't reach it.
+ * Appends a Base64URL JSON `payload` ({email}) to a Java login/logout URL: the Java login page prefills the e-mail field
+ * from it. Never a password: a URL ends up in browser history, server and proxy logs and the Referer header. A student
+ * who just got a password is signed in directly instead (signInWithPassword in utils/logout.js).
  */
-export function withLoginPayload(url, email, password) {
-  if (!url || !email || !password) return url;
-  const bytes = new TextEncoder().encode(JSON.stringify({ email, password }));
+export function withLoginEmail(url, email) {
+  if (!url || !email) return url;
+  const bytes = new TextEncoder().encode(JSON.stringify({ email }));
   let binary = "";
   bytes.forEach((b) => {
     binary += String.fromCharCode(b);
@@ -179,16 +241,16 @@ export function withLoginPayload(url, email, password) {
 
 /**
  * The Java app's own legacy enrollment continuation page
- * (http://localhost:8080/{school}/student/enrollment/process/{uniqueId}) — where a
+ * (http://localhost:8080/{school}/student/enrollment/process/{studentUserId}) — where a
  * student belongs when CONFIGURATION/ENROLLMENT_VIA_NEXTJS is off and this Next.js
  * wizard must not run. Like loginPageUrl() it is a JSP page the Java app has to
  * serve itself, so it uses the real backend origin and not the dev proxy. Returns
  * "" when anything needed to build it is missing, so callers can skip the redirect.
  */
-export function legacyEnrollmentProcessUrl(schoolUUID, uniqueId) {
+export function legacyEnrollmentProcessUrl(schoolUUID, studentUserId) {
   const backend = resolveBackendNavigationOrigin();
-  if (!backend || !schoolUUID || !uniqueId) return "";
-  return `${backend}/${schoolUUID}/student/enrollment/process/${encodeURIComponent(uniqueId)}`;
+  if (!backend || !schoolUUID || !studentUserId) return "";
+  return `${backend}/${schoolUUID}/student/enrollment/process/${encodeURIComponent(studentUserId)}`;
 }
 
 /**
@@ -201,4 +263,16 @@ export function legacyEnrollmentSignupUrl(schoolUUID, program, query = "") {
   if (!backend || !schoolUUID || !program) return "";
   const base = `${backend.replace(/\/+$/, "")}/${encodeURIComponent(schoolUUID)}/student/enrollment/${encodeURIComponent(program)}`;
   return query ? `${base}?${query}` : base;
+}
+
+/**
+ * The Java app's student dashboard (http://localhost:8080/{school}/dashboard/student/{studentUserId}) — where a
+ * student belongs when re-enrollment does not apply, or when ENROLLMENT_VIA_NEXTJS is off. A JSP page the
+ * Java app serves itself, so it uses the real backend origin and not the dev proxy. "" when anything needed
+ * to build it is missing.
+ */
+export function legacyDashboardUrl(schoolUUID, studentUserId) {
+  const backend = resolveBackendNavigationOrigin();
+  if (!backend || !schoolUUID || !studentUserId) return "";
+  return `${backend}/${schoolUUID}/dashboard/student/${encodeURIComponent(studentUserId)}`;
 }

@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import "intl-tel-input/styles";
 import { getIpLocation } from "@/services/ipLocationClientApi";
+import { getDefaultCountryCode } from "@/utils/locationFinder";
 
 // On phones intl-tel-input shows its country list as a full-screen popup. This decorates it to match the app's
 // own select popup (components/ui/floating-label-select.jsx): a red close button beside the search box, the popup
@@ -80,7 +81,7 @@ function decorateFullscreenPopup(closePopup) {
   };
 }
 
-export function useIntlTelInput(inputRef, itiRef, onChange, initialCountry) {
+export function useIntlTelInput(inputRef, itiRef, onChange, initialCountry, options) {
   useEffect(() => {
     let cancelled = false;
     const input = inputRef.current;
@@ -121,21 +122,21 @@ export function useIntlTelInput(inputRef, itiRef, onChange, initialCountry) {
         initialCountry: initialCountry || "",
         initialCountryLookup: async () => {
           try {
-            const data = await getIpLocation();
-            if (!data.countryCode) {
-              throw new Error("Country code not found");
-            }
+            // Don't let a hung request keep the lookup pending (destroy() rejects pending lookups).
+            const data = await Promise.race([
+              getIpLocation(),
+              new Promise((_, reject) => setTimeout(reject, 3000)),
+            ]);
             return data.countryCode.toLowerCase();
-          } catch (error) {
-            console.error("Country detection failed:", error);
-            return "us";
+          } catch {
+            return getDefaultCountryCode() || "us";
           }
         },
         separateDialCode: true,
         // Renders the dial-code selector as its own bordered box next to the number input
         // (two separate fields) instead of intl-tel-input's default flag+code overlay sitting
         // inside the input — see the "Phone number field" rules in app/globals.css.
-        classNames: { container: "iti-split", countrySelectorContainer: "iti-split-popup" },
+        classNames: { container: options?.containerClass ? `iti-split ${options.containerClass}` : "iti-split", countrySelectorContainer: "iti-split-popup" },
         formatAsYouType:false,
         // formatAsYouType only governs live typing. Loading an already-saved number still runs it through
         // #updateValueFromNumber once on init, which formats using numberDisplayFormat (default INTERNATIONAL,

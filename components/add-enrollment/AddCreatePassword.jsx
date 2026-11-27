@@ -1,11 +1,14 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
-import { signOut } from "next-auth/react";
+import { useSchoolName } from "@/hooks/useSchoolName";
+import { copyrightLine } from "@/utils/schoolBrand";
+import Image from "next/image";
 import { ArrowRight, Check, Eye, EyeOff, Lock, LockOpen, LoaderCircle, Phone, X } from "lucide-react";
 import { createAddEnrollmentPassword } from "@/services/addEnrollmentPasswordApi";
 import { loadCreatePasswordTarget } from "@/utils/addEnrollmentCreatePassword";
-import { loginPageUrl, resolveBackendNavigationOrigin, withLoginPayload } from "@/utils/backendOrigin";
+import { loginPageUrl, withLoginEmail } from "@/utils/backendOrigin";
+import { signInWithPassword } from "@/utils/logout";
 import { getPasswordStrength } from "@/utils/studentSignupValidation";
 
 const RULES = [
@@ -30,6 +33,7 @@ const initials = (name = "") =>
  * reset-password API as ChangePassword.jsx). Reads who it is for from the hand-off the thank-you button stored.
  */
 export function AddCreatePassword({ schoolUUID }) {
+  const schoolName = useSchoolName();
   // sessionStorage is client-only: undefined on the server / first paint, null when the hand-off is missing.
   const target = useSyncExternalStore(subscribeNone, loadCreatePasswordTarget, () => undefined);
   const [password, setPassword] = useState("");
@@ -43,19 +47,13 @@ export function AddCreatePassword({ schoolUUID }) {
   const strength = getPasswordStrength(password, confirm);
   const untouched = !password;
 
-  // ChangePassword.jsp's logout(): clear client storage, then hit the Java logout endpoint (UNIQUEUUID "111" when
-  // there is none), which ends the Java session and lands on the login page. Falls back to the login page itself.
+  // This page creates the CHILD's password while the browser may still be signed in as the parent in another tab.
+  // Do not clear shared browser storage or log out the current session here; that would invalidate the dashboard.
+  // Signed in directly with the new password when possible (utils/logout.js signInWithPassword: the password never goes
+  // into a URL or cookie); otherwise the login page with only the e-mail filled in.
   const goToLogin = async (credentials) => {
-    try {
-      localStorage.clear();
-      sessionStorage.clear();
-      await signOut({ redirect: false });
-    } catch {
-      /* no Next.js session to drop */
-    }
-    const backend = resolveBackendNavigationOrigin();
-    const url = backend ? `${backend}/${schoolUUID}/common/logout/111` : loginPageUrl(schoolUUID);
-    window.location.assign(withLoginPayload(url, credentials?.email, credentials?.password));
+    if (await signInWithPassword(schoolUUID, credentials?.email, credentials?.password)) return;
+    window.location.assign(withLoginEmail(loginPageUrl(schoolUUID), credentials?.email));
   };
 
   const submit = async (event) => {
@@ -74,20 +72,8 @@ export function AddCreatePassword({ schoolUUID }) {
     setSubmitting(false);
     const status = String(res?.status ?? "");
     if (!res || ["0", "2", "3"].includes(status)) {
-      if (status === "3") return goToLogin();
+      if (status === "3") return goToLogin({ email: target.email, password: password.trim() });
       return setError(res?.message || "Something went wrong. Please try again.");
-    }
-    try {
-      const credentialsResponse = await fetch("/api/add-enrollment/login-credentials", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ school: schoolUUID, email: target.email, password: password.trim() }),
-      });
-      if (!credentialsResponse.ok) {
-        return setError("Password was created, but automatic login fill could not be prepared. Please try again.");
-      }
-    } catch {
-      return setError("Password was created, but automatic login fill could not be prepared. Please try again.");
     }
     setDone(true);
     setTimeout(() => goToLogin({ email: target.email, password: password.trim() }), 1500);
@@ -98,8 +84,7 @@ export function AddCreatePassword({ schoolUUID }) {
       className="flex min-h-screen flex-col items-center bg-[#eef4fb] bg-cover bg-center bg-no-repeat px-4 py-8 sm:py-10"
       style={{ backgroundImage: "url('/images/signup-thankyou-bg.png')" }}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element -- static brand logo */}
-      <img src="/images/IS_Final_Logo.webp" alt="International Schooling" className="mb-5 h-11 w-auto" />
+      <Image src="/images/IS_Final_Logo.webp" alt={schoolName} width={300} height={100} className="mb-5 h-11 w-auto" />
 
       <div className="relative w-full max-w-[480px] rounded-3xl bg-white px-5 py-8 shadow-xl shadow-slate-900/5 ring-1 ring-slate-900/5 sm:px-8">
         <span className="absolute top-4 right-4 rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-primary">
@@ -216,7 +201,7 @@ export function AddCreatePassword({ schoolUUID }) {
       </div>
 
       <footer className="py-5 text-center text-xs text-slate-500">
-        Copyright © {new Date().getFullYear()} - International Schooling - All Rights Reserved.
+        {copyrightLine(schoolName)}
       </footer>
     </main>
   );

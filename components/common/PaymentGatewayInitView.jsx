@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useParams, useSearchParams } from "next/navigation";
-import { ArrowRight, LoaderCircle, RefreshCw, ShieldCheck } from "lucide-react";
-import { getAirwallexPaymentInit, getStripePaymentInit } from "@/services/paymentInitApi";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { ArrowLeft, ArrowRight, LoaderCircle, RefreshCw, ShieldCheck } from "lucide-react";
+import { getStripePaymentInit } from "@/services/paymentInitApi";
+import { fetchWithVisitor } from "@/utils/visitorFetch";
+import { useNightHint } from "@/hooks/useNightHint";
 
 const GATEWAY_CONFIG = {
   stripe: {
@@ -14,11 +16,30 @@ const GATEWAY_CONFIG = {
   },
   airwallex: {
     name: "Airwallex",
-    request: getAirwallexPaymentInit,
     redirectField: "airwallexCheckoutUrl",
     successStatus: "1",
   },
 };
+
+// Browser-side counterpart to startAirwallexCheckout()/getAirwallexCheckoutIntentUrl() below:
+// both Airwallex calls now go through the exact same relative-path + next.config.mjs rewrite,
+// instead of this one going through a Server Action's own server-to-server fetch.
+async function getAirwallexPaymentInitClient(uniqueUuid, paramsString, schoolUUID) {
+  const params = new URLSearchParams(paramsString || "");
+  params.delete("schoolUUID");
+  params.set("applyingFrom", "nextjs");
+  const query = params.toString();
+  const pathname = `/api/v1/${encodeURIComponent(schoolUUID)}/payment/airwallex-payment-init/${encodeURIComponent(uniqueUuid)}`;
+  const search = query ? `?${query}` : "";
+
+  const useLocalProxy = process.env.NEXT_PUBLIC_USE_LOCAL_PROXY === "true";
+  const backendBaseUrl = process.env.NEXT_PUBLIC_BACKEND_BASE_URL;
+  const url = useLocalProxy || !backendBaseUrl ? `${pathname}${search}` : `${backendBaseUrl}${pathname}${search}`;
+
+  const response = await fetch(url, { method: "GET", credentials: "include" });
+  if (!response.ok) return null;
+  return response.json();
+}
 
 function getSafeRedirectUrl(value) {
   if (typeof value !== "string") return null;
@@ -83,7 +104,9 @@ async function startAirwallexCheckout(checkoutUrl) {
   const url = getAirwallexCheckoutIntentUrl(checkoutUrl);
   if (!url) throw new Error("The Airwallex checkout URL is invalid.");
 
-  const response = await fetch(url, { method: "GET", credentials: "include" });
+  // A public SMS URL ({school}/create-checkout-intent/...): no user needed, but a visitor token, fetched once if
+  // SMS asks for one (this page is never an SMS page, so the browser has none yet).
+  const response = await fetchWithVisitor(url, { method: "GET" });
   if (!response.ok) throw new Error("We could not reach the payment gateway. Please try again.");
 
   const intent = await response.json();
@@ -125,16 +148,21 @@ function getFailureMessage(response) {
 
 export function PaymentGatewayInitView({ gateway, schoolUUID: schoolUUIDFromRoute }) {
   const params = useParams();
+  const router = useRouter();
   const searchParams = useSearchParams();
   const config = GATEWAY_CONFIG[gateway];
   const uniqueUuid = params?.UNIQUEUUID;
   const schoolUUID = schoolUUIDFromRoute || params?.school || process.env.NEXT_PUBLIC_SCHOOL_ID;
   const [state, setState] = useState("loading");
   const [errorMessage, setErrorMessage] = useState("");
+  // The student's night mode (device hint): this page is outside the dashboard, so it reads the hint instead of the appearance.
+  const night = useNightHint();
 
   const startPayment = useCallback(async () => {
     try {
-      const response = await config.request(uniqueUuid, searchParams.toString(), schoolUUID);
+      const response = gateway === "airwallex"
+        ? await getAirwallexPaymentInitClient(uniqueUuid, searchParams.toString(), schoolUUID)
+        : await config.request(uniqueUuid, searchParams.toString(), schoolUUID);
       if (response?.status === config.successStatus) {
         if (gateway === "airwallex") {
           await startAirwallexCheckout(response.airwallexCheckoutUrl);
@@ -168,28 +196,33 @@ export function PaymentGatewayInitView({ gateway, schoolUUID: schoolUUIDFromRout
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-sky-50 via-white to-indigo-50 px-5 py-12 text-black">
-      <section className="w-full max-w-lg rounded-3xl border border-slate-200/80 bg-white p-8 text-center shadow-[0_24px_80px_-32px_rgba(15,23,42,0.28)] sm:p-10">
-        <div className="mx-auto mb-6 flex size-16 items-center justify-center rounded-2xl bg-sky-50 text-sky-700 ring-1 ring-sky-100">
+    <main className={`flex min-h-screen items-center justify-center px-5 py-12 ${night ? "dark bg-[#0e1530] text-[#f1f4ff]" : "bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-sky-50 via-white to-indigo-50 text-black"}`}>
+      <section className="w-full max-w-lg rounded-3xl border border-slate-200/80 bg-white p-8 text-center shadow-[0_24px_80px_-32px_rgba(15,23,42,0.28)] sm:p-10 dark:border-[#33416b] dark:bg-[#1a2547]">
+        <div className="mx-auto mb-6 flex size-16 items-center justify-center rounded-2xl bg-sky-50 text-sky-700 ring-1 ring-sky-100 dark:bg-[#222e55] dark:text-[#9ec2ff] dark:ring-[#33416b]">
           {state === "loading" ? <LoaderCircle className="size-8 animate-spin" aria-hidden="true" /> : state === "error" ? <RefreshCw className="size-7" aria-hidden="true" /> : <ShieldCheck className="size-8" aria-hidden="true" />}
         </div>
 
         {state === "loading" ? (
           <>
-            <p className="mb-2 text-xs font-semibold uppercase tracking-[0.2em] text-sky-700">Secure checkout</p>
+            <p className="mb-2 text-xs font-semibold uppercase tracking-[0.2em] text-sky-700 dark:text-[#9ec2ff]">Secure checkout</p>
             <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Connecting to {config.name}</h1>
-            <p className="mx-auto mt-3 max-w-sm text-sm leading-6 text-slate-600">Please wait while we prepare your secure payment. This should only take a moment.</p>
-            <div className="mt-8 flex items-center justify-center gap-2 text-xs font-medium text-slate-500"><ShieldCheck className="size-4 text-emerald-600" aria-hidden="true" /> Your payment details stay protected</div>
+            <p className="mx-auto mt-3 max-w-sm text-sm leading-6 text-slate-600 dark:text-[#d4dbee]">Please wait while we prepare your secure payment. This should only take a moment.</p>
+            <div className="mt-8 flex items-center justify-center gap-2 text-xs font-medium text-slate-500 dark:text-[#b9c3dd]"><ShieldCheck className="size-4 text-emerald-600" aria-hidden="true" /> Your payment details stay protected</div>
           </>
         ) : (
           <>
-            <p className="mb-2 text-xs font-semibold uppercase tracking-[0.2em] text-rose-600">Payment setup interrupted</p>
+            <p className="mb-2 text-xs font-semibold uppercase tracking-[0.2em] text-rose-600 dark:text-rose-300">Payment setup interrupted</p>
             <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">We couldn’t connect to {config.name}</h1>
-            <p className="mx-auto mt-3 max-w-sm text-sm leading-6 text-slate-600">{errorMessage}</p>
-            <button type="button" onClick={retryPayment} className="mt-7 inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 text-sm font-semibold text-white transition hover:bg-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900">
-              Try again <ArrowRight className="size-4" aria-hidden="true" />
-            </button>
-            <p className="mt-5 text-xs leading-5 text-slate-500">If the issue continues, go back to the previous page or contact support.</p>
+            <p className="mx-auto mt-3 max-w-sm text-sm leading-6 text-slate-600 dark:text-[#d4dbee]">{errorMessage}</p>
+            <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+              <button type="button" onClick={() => router.back()} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-5 text-sm font-semibold text-slate-900 transition hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 dark:border-[#33416b] dark:bg-[#222e55] dark:text-[#f1f4ff] dark:hover:bg-[#2a3768]">
+                <ArrowLeft className="size-4" aria-hidden="true" /> Back
+              </button>
+              <button type="button" onClick={retryPayment} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 text-sm font-semibold text-white transition hover:bg-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 dark:bg-[#027ffe] dark:hover:bg-[#0a6fe0]">
+                Try again <ArrowRight className="size-4" aria-hidden="true" />
+              </button>
+            </div>
+            <p className="mt-5 text-xs leading-5 text-slate-500 dark:text-[#b9c3dd]">If the issue continues, go back to the previous page or contact support.</p>
           </>
         )}
       </section>

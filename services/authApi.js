@@ -1,6 +1,7 @@
 import { encodePayload, encodeRawString } from "@/utils/payloadEncoding";
-import { isBackendOverrideAllowed, resolveBackendNavigationOrigin, resolveServerBackendOrigin } from "@/utils/backendOrigin";
+import { allowedBackendOverride, resolveBackendNavigationOrigin, resolveServerBackendOrigin } from "@/utils/backendOrigin";
 import { getHash, getSystemTimezone } from "@/utils/common";
+import { withServiceKey } from "@/lib/auth/serviceKey";
 
 /**
  * Exchanges a one-time SSO token (issued by the legacy Java login page,
@@ -32,11 +33,17 @@ import { getHash, getSystemTimezone } from "@/utils/common";
  *   happens to be configured to. Falls back to resolveServerBackendOrigin()
  *   (the cookie/env chain) when absent, same as every other caller.
  * @returns {Promise<{status: string, uniqueId?: string, userId?: number,
- *   userLoginHash?: string, schoolUUID?: string, schoolNumericId?: number,
- *   schoolName?: string, message?: string}|null>}
+ *   studentUserId?: number, userLoginHash?: string, schoolUUID?: string,
+ *   schoolNumericId?: number, schoolName?: string, message?: string}|null>}
+ *   `studentUserId` is the Integer User.id of the token's owner — currently
+ *   always equal to `userId` (both are `user.getId()` server-side); kept as
+ *   a separate field since some callers need the numeric id specifically
+ *   (e.g. add-enrollment's enrollAnotherChild) rather than the uniqueId
+ *   UUID string.
  */
 export async function exchangeSsoToken(schoolUUID, ssoToken, backendOverride) {
-  const baseUrl = (isBackendOverrideAllowed() && backendOverride) || (await resolveServerBackendOrigin());
+  // The service key goes with this call: only a backend this deployment may use (callers already check; this holds anyway).
+  const baseUrl = allowedBackendOverride(backendOverride) || (await resolveServerBackendOrigin());
   if (!baseUrl || !schoolUUID || !ssoToken) {
     console.error("exchangeSsoToken: missing baseUrl, schoolUUID or ssoToken", {
       baseUrl,
@@ -49,21 +56,17 @@ export async function exchangeSsoToken(schoolUUID, ssoToken, backendOverride) {
   const url = `${baseUrl}/${schoolUUID}/api/v1/common/sso/exchange`;
   let response;
   try {
-    response = await fetch(url, {
+    response = await fetch(url, withServiceKey({
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ payload: encodePayload({ ssoToken }) }),
-    });
+    }));
   } catch (err) {
     console.error("exchangeSsoToken: fetch threw", url, err);
     return null;
   }
 
-  // Temporary diagnostic — this is the first live run of this path; remove
-  // once the handoff is confirmed working end to end.
   if (!response.ok) {
-    const text = await response.text().catch(() => "");
-    console.error("exchangeSsoToken: non-OK response", url, response.status, text);
     return null;
   }
   return response.json();
@@ -139,13 +142,18 @@ export async function login(
 
   const response = await fetch(`${baseUrl}/${schoolUUID}/api/v1/common/login`, {
     method: "POST",
-    headers,
+    // The public API needs this app's service key (a request without it is refused as "visitor_required").
+    headers: withServiceKey({ headers }).headers,
     credentials: "include",
     body: JSON.stringify({ payload: encodePayload(request) }),
   });
 
   return response.json();
 }
+
+// checkBackendSessionStatus moved to services/sessionStatusApi.js as a server
+// action: it is polled from the browser, and an http:// backend cannot be reached
+// from this app's https:// pages (mixed active content).
 
 /**
  * Cross-app single-logout support: asks the Java backend (is-rest-api) whether this
@@ -159,15 +167,15 @@ export async function login(
  * logs a user out by mistake — only an explicit `false` from the backend does that.
  *
  * @param {string} schoolUUID
- * @param {string} uniqueId
+ * @param {string|number} studentUserId
  * @returns {Promise<boolean>}
  */
-export async function checkBackendSessionStatus(schoolUUID, uniqueId) {
+export async function checkBackendSessionStatus(schoolUUID, studentUserId) {
   const baseUrl = resolveBackendNavigationOrigin();
-  if (!baseUrl || !schoolUUID || !uniqueId) return true;
+  if (!baseUrl || !schoolUUID || !studentUserId) return true;
 
   try {
-    const response = await fetch(`${baseUrl}/${schoolUUID}/api/v1/common/session-status/${encodeURIComponent(uniqueId)}`, {
+    const response = await fetch(`${baseUrl}/${schoolUUID}/api/v1/common/session-status/${encodeURIComponent(studentUserId)}`, {
       method: "GET",
     });
     if (!response.ok) return true;

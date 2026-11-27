@@ -1,5 +1,7 @@
 "use server";
 
+import { withSmsAuth } from "@/lib/auth/session";
+
 import { encodePayload } from "@/utils/payloadEncoding";
 import { hasBackendOrigin, resolveServerBackendOrigin } from "@/utils/backendOrigin";
 
@@ -28,9 +30,7 @@ import { hasBackendOrigin, resolveServerBackendOrigin } from "@/utils/backendOri
  * getPublicSchoolInfo, getEnrollmentProcess) live in the sibling
  * services/studentSignupApi.js instead — same "use server" pattern, just a
  * separate file for no reason other than how they were introduced; nothing
- * requires them to be split from this one anymore. The captcha <img> URL,
- * which must execute in the browser itself, lives in
- * services/studentSignupClientApi.js, which is genuinely client-only.
+ * requires them to be split from this one anymore.
  *
  * `schoolUUID` is the {schoolId} URL-PATH segment (school UUID/slug) and is
  * taken as an explicit argument on every call, NOT read from an env var —
@@ -68,35 +68,57 @@ async function backendUrl(schoolUUID, path, { includeSchoolId = true } = {}) {
 // the doc comment above), so a non-ok HTTP status here is always
 // infrastructure-level (wrong URL, backend down, endpoint missing) —
 // treat it the same as an empty body: null, not a fake success value.
-async function parseJsonResponse(response) {
-  if (!response.ok) return null;
-  const text = await response.text();
-  if (!text) return null;
+async function parseJsonResponse(response, request) {
+  // The caller only sees null, so name the real cause in the server log (401/403 from SMS auth, a 5xx or an HTML
+  // error page from the load balancer, ...): without it a live failure shows nothing but "Something went wrong".
+  // fetch follows redirects, so response.url is where it ended (e.g. the login page): log what was asked too,
+  // and whether the call carried the user's token.
+  const where = () =>
+    request
+      ? `${request.method} ${request.url}` +
+        (response.redirected ? ` -> redirected to ${response.url}` : "") +
+        ` (signed in: ${Boolean(request.headers?.Authorization)})`
+      : response.url;
+  const text = await response.text().catch(() => "");
+  if (!response.ok) {
+    console.error(`[sms-api] ${response.status} for ${where()} :: ${text.slice(0, 300)}`);
+    return null;
+  }
+  if (!text) {
+    console.error(`[sms-api] empty body for ${where()}`);
+    return null;
+  }
   try {
     return JSON.parse(text);
   } catch {
+    console.error(`[sms-api] non-JSON body for ${where()} :: ${text.slice(0, 200)}`);
     return null;
   }
 }
 
 async function postPayload(schoolUUID, path, data, options) {
-  // Legacy's $.ajaxSetup beforeSend sends the session's UNIQUEUUID as a header on every call;
-  // a few payment endpoints read it (e.g. common/offline-payment), so callers that need it
-  // pass `uniqueId`.
+  // Legacy's $.ajaxSetup beforeSend sends the session's identifier as a header (named UNIQUEUUID
+  // by the backend — a plain String, and the backend's SessionUtil#getUser no longer consults its
+  // value for identity resolution at all) on every call; a few payment endpoints read it (e.g.
+  // common/offline-payment), so callers that need it pass `studentUserId`.
   const headers = { "Content-Type": "application/json" };
-  if (options?.uniqueId) headers.UNIQUEUUID = options.uniqueId;
-  const response = await fetch(await backendUrl(schoolUUID, path, options), {
+  if (options?.studentUserId) headers.UNIQUEUUID = options.studentUserId;
+  const url = await backendUrl(schoolUUID, path, options);
+  const init = await withSmsAuth({
     method: "POST",
     headers,
     body: JSON.stringify({ payload: encodePayload(data) }),
   });
-  return parseJsonResponse(response);
+  const response = await fetch(url, init);
+  return parseJsonResponse(response, { method: "POST", url, headers: init.headers });
 }
 
 async function getPayload(schoolUUID, path, params, options) {
   const query = params ? `?${new URLSearchParams(params).toString()}` : "";
-  const response = await fetch(await backendUrl(schoolUUID, `${path}${query}`, options));
-  return parseJsonResponse(response);
+  const url = await backendUrl(schoolUUID, `${path}${query}`, options);
+  const init = await withSmsAuth();
+  const response = await fetch(url, init);
+  return parseJsonResponse(response, { method: "GET", url, headers: init.headers });
 }
 
 // --- Stage 1: Student Details ---
@@ -170,8 +192,8 @@ export async function proceedToDashboard(schoolUUID, request) {
 }
 
 // --- Stage resume / polling ---
-export async function getSignupStageStatus(schoolUUID, uniqueId) {
-  return getPayload(schoolUUID, "student/enrollment-stage-status", { uniqueId });
+export async function getSignupStageStatus(schoolUUID, studentUserId) {
+  return getPayload(schoolUUID, "student/enrollment-stage-status", { studentUserId });
 }
 
 // --- Document upload ---
@@ -219,8 +241,8 @@ export async function cancelPaymentAttempt(schoolUUID, request) {
 // logoutConfimation(true, ...common/logout/UNIQUEUUID) in signupStudentStage3.js: the backend drops
 // the user's login hash, records the logout and invalidates its HTTP session (found via the
 // forwarded session cookie). The 302 to the Java login page is deliberately not followed.
-export async function logoutSignup(schoolUUID, uniqueId) {
-  await fetch(await backendUrl(schoolUUID, `common/logout/${encodeURIComponent(uniqueId)}`), {
+export async function logoutSignup(schoolUUID, studentUserId) {
+  await fetch(await backendUrl(schoolUUID, `common/logout/${encodeURIComponent(studentUserId)}`), {
     method: "GET",
     redirect: "manual",
   });
@@ -239,24 +261,26 @@ export async function getCommonScriptVariables(schoolUUID, request) {
 
 // Offline payments (CASH / WIRETRANSFER) — callOfflinePayment() in commonPaymentGateway.js:
 // {schoolId}/common/offline-payment, with the UNIQUEUUID header the controller reads.
-export async function submitOfflinePayment(schoolUUID, uniqueId, request) {
-  return postPayload(schoolUUID, "common/offline-payment", request, { uniqueId });
+export async function submitOfflinePayment(schoolUUID, studentUserId, request) {
+  return postPayload(schoolUUID, "common/offline-payment", request, { studentUserId });
 }
 
 // Proof-of-payment upload — bindFileUploadNew1() in jquery.commonFunction.js: multipart POST to
-// {schoolId}/api/upload/{UNIQUEUUID}; the `payload` form field carries the encoded
-// { uploadCategory, uploadUserId, skipSession } (getFinalValue() shape) and the file goes under
-// the input's name (`fileupload<index>`). Resolves to { status, message, uploadFiles:[{fileName}] }.
-// Server Actions accept File/FormData arguments directly, so the caller can
-// build this same FormData shape without any browser-only API.
-export async function uploadPaymentProof(schoolUUID, uniqueId, { file, uploadIndex, uploadCategory, uploadUserId }) {
+// {schoolId}/api/upload/{studentUserId} (backend path segment is a plain String, formerly a
+// UNIQUEUUID — the "skipSession: true" branch this call uses never consults it for identity,
+// relying on the payload's own `uploadUserId` instead; see UploadDocsUtil#uploadPhoto). The
+// `payload` form field carries the encoded { uploadCategory, uploadUserId, skipSession }
+// (getFinalValue() shape) and the file goes under the input's name (`fileupload<index>`).
+// Resolves to { status, message, uploadFiles:[{fileName}] }. Server Actions accept File/FormData
+// arguments directly, so the caller can build this same FormData shape without any browser-only API.
+export async function uploadPaymentProof(schoolUUID, studentUserId, { file, uploadIndex, uploadCategory, uploadUserId }) {
   const form = new FormData();
   form.append(
     "payload",
     JSON.stringify({ payload: encodePayload({ uploadCategory, uploadUserId, skipSession: true }) })
   );
   form.append(`fileupload${uploadIndex}`, file);
-  const response = await fetch(await backendUrl(schoolUUID, `api/upload/${uniqueId}`), {
+  const response = await fetch(await backendUrl(schoolUUID, `api/upload/${studentUserId}`), {
     method: "POST",
     body: form,
   });
@@ -350,4 +374,3 @@ export async function resendEmailVerification(schoolUUID, request) {
 export async function verifyReferralCode(schoolUUID, request) {
   return postPayload(schoolUUID, "api/v1/common/verify-referral", request);
 }
-

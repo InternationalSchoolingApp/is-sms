@@ -1,14 +1,13 @@
-import { signIn } from "@/auth";
+import { NextResponse } from "next/server";
+import { exchangeSsoToken } from "@/services/authApi";
+import { MAX_ACCOUNTS, clearAccount, heldAccounts, isAccountId, writeAccount, writePick } from "@/lib/auth/accountCookies";
+import { defaultBackend, logoutAtSms, trustedBackend } from "@/lib/auth/smsTokens";
+import { DEFAULT_PROGRAM, stepPath } from "@/utils/wizardSteps";
 import { getLearningProgramRouteCode } from "@/constant/LearningPrograms";
 import { addEnrollmentStepPath, normalizeAddSignupPage } from "@/utils/addEnrollmentSteps";
-import {
-  detectOriginatingBackend,
-  getBackendOverrideCookieName,
-  isBackendOverrideAllowed,
-  parseBackendOrigin,
-} from "@/utils/backendOrigin";
-import { DEFAULT_PROGRAM, stepPath } from "@/utils/wizardSteps";
-import { NextResponse } from "next/server";
+import { allowedBackendOverride, detectOriginatingBackend, getBackendOverrideCookieName } from "@/utils/backendOrigin";
+import { isTrustedRequestSite } from "@/utils/requestSite";
+import { reEnrollmentBasePath } from "@/utils/reEnrollmentSteps";
 
 const VALID_STEPS = new Set(["1", "2", "3", "4"]);
 
@@ -17,8 +16,8 @@ const VALID_STEPS = new Set(["1", "2", "3", "4"]);
  * (Login.jsp) sends a STUDENT with an in-progress enrollment to, instead of
  * its own JSP continuation page. Login itself still happens entirely on the
  * Java side; this only exchanges the one-time `token` it hands us for a
- * real Auth.js session (via the "sso-token" CredentialsProvider in auth.js
- * -> services/authApi.js's exchangeSsoToken), then forwards the browser on
+ * signed-in account in this browser (services/authApi.js's exchangeSsoToken
+ * returns SMS's access and refresh tokens, written as this user's account cookies, see lib/auth/accountCookies.js), then forwards the browser on
  * to the actual wizard step the backend said to resume at.
  *
  * Expected URL: /api/sso?token=<oneTimeToken>&step=<1|2|3|4>&school=<schoolUUID>&program=<routeCode>
@@ -81,17 +80,30 @@ function redirectTo(path, request) {
 }
 
 async function handleSsoHandoff(request) {
+  // Login CSRF guard: a sign-in link opened from some other site (with the sender's own one-time token) would sign the
+  // visitor into the sender's account. Hand-offs come from our SMS pages, this app, or a typed link (utils/requestSite.js).
+  if (!isTrustedRequestSite(request)) {
+    console.warn("SSO hand-off refused: opened from another site");
+    return redirectTo("/", request);
+  }
   const url = new URL(request.url);
   const ssoToken = url.searchParams.get("token");
   const schoolUUID = url.searchParams.get("school");
   const schoolName = url.searchParams.get("schoolName");
   const step = url.searchParams.get("step");
+  // target=re-enrollment: an existing student who has to re-enroll (the backend sets it, see
+  // CommonUtil#getFinalEnrollmentUrl) goes to the re-enrollment pages instead of an enrollment wizard step.
+  let target = url.searchParams.get("target");
+  // resume=1: continue at the step the student is on (set by the backend on login / payment return); without it the
+  // re-enrollment starts from its options screen.
+  const resume = url.searchParams.get("resume");
   const targetStep = VALID_STEPS.has(step) ? step : "1";
   const program = getLearningProgramRouteCode(url.searchParams.get("program")) || DEFAULT_PROGRAM;
   // getFinalEnrollmentUrl now appends this explicitly (same as ClientSignupStudentController's
   // anonymous-signup redirect handled in proxy.js) — prefer it over the Referer-based guess, which
   // is absent for a typed/bookmarked login page.
-  const backendParam = isBackendOverrideAllowed() ? parseBackendOrigin(url.searchParams.get("backend")) : "";
+  // Only a backend this deployment may use: the one-time token (and this server's service key) go to it.
+  const backendParam = allowedBackendOverride(url.searchParams.get("backend"));
   const backendOverride = backendParam || detectOriginatingBackend(request);
   // ae=Y means this student was enrolled by someone else (a parent adding a child),
   // so after the session is established the browser must land on the 3-step
@@ -110,37 +122,84 @@ async function handleSsoHandoff(request) {
     }
   }
 
-  // console.log("request", request)
-  // console.log("url======>", url)
-  // console.log("ssoToken======>", ssoToken)
-  // console.log("schoolUUID======>", schoolUUID)
-  // console.log("schoolName======>", schoolName)
-  // console.log("step======>", step)
-  // console.log("targetStep======>", targetStep)
-
   if (!ssoToken || !schoolUUID) {
     return redirectTo("/", request);
   }
 
+  // The one-time token buys this user's SMS access and refresh tokens (SMS: auth.sso.issue-tokens=true).
+  let exchanged;
   try {
-    const result = await signIn("sso-token", { ssoToken, schoolName, schoolUUID, backendOverride, redirect: false });
-    if (!result || result.error) {
-      console.error("SSO token exchange failed:", result?.error);
-      return redirectTo("/", request);
-    }
+    exchanged = await exchangeSsoToken(schoolUUID, ssoToken, backendOverride);
   } catch (err) {
     console.error("SSO token exchange threw:", err);
     return redirectTo("/", request);
   }
+  if (!exchanged || exchanged.status === "0" || !isAccountId(exchanged.uniqueId)) {
+    console.error("SSO token exchange failed:", exchanged?.message);
+    return redirectTo("/", request);
+  }
+  if (!exchanged.accessToken || !exchanged.refreshToken) {
+    console.error("SSO token exchange returned no tokens: set auth.token.enabled and auth.sso.issue-tokens on SMS");
+    return redirectTo("/", request);
+  }
 
-  // Add-another-child wizard wins when ae=Y and the path could be built; otherwise the
-  // student's own enrollment step path.
+  // A general, validated same-origin `next` (e.g. the Java dashboard redirect sends
+  // `next=/{school}/student` once STUDENT_DASHBOARD_VIA_NEXTJS is on) — lets any
+  // post-login destination ride the SAME one-time-token handoff that signs the user in,
+  // so proxy.js doesn't bounce the student back to login. Only for the non-add-enrollment
+  // case (ae=Y keeps its dedicated builder + fresh=1 above).
+  const nextPath = isAddEnrollment ? null : safeNextPath(url.searchParams.get("next"), schoolUUID);
+
+  // Destination priority: add-another-child wizard (ae=Y) -> validated `next` (e.g. the student dashboard)
+  // -> re-enrollment pages (target=re-enrollment) -> the student's own enrollment step path.
   // fresh=1 marks a real "start" of the add-enrollment wizard (dashboard button / enrollment link). Only such an
   // entry may reserve a new child; a reload of the wizard never does (see useAddEnrollmentContext).
-  const destination = addEnrollmentPath != null
-    ? `${addEnrollmentPath}${addEnrollmentPath.includes("?") ? "&" : "?"}fresh=1`
-    : stepPath(schoolUUID, program, targetStep);
+  let destination;
+  if (addEnrollmentPath != null) {
+    destination = `${addEnrollmentPath}${addEnrollmentPath.includes("?") ? "&" : "?"}fresh=1`;
+  } else if (nextPath != null) {
+    destination = nextPath;
+  } else if (target === "re-enrollment") {
+    destination = `${reEnrollmentBasePath(schoolUUID)}${resume === "1" ? "?resume=1" : ""}`;
+  } else {
+    destination = stepPath(schoolUUID, program, targetStep);
+  }
   const response = redirectTo(destination, request);
+  const account = exchanged.uniqueId;
+  // The step page right after this redirect is for the user who just signed in, even when the browser holds
+  // other signed-in users: no "Choose account" page (proxy.js reads this one-time pick).
+  writePick(response.cookies, account, destination);
+  const backend = backendOverride || defaultBackend();
+  // At most MAX_ACCOUNTS users per browser: signing in one more ends the oldest login here.
+  const others = heldAccounts(request.cookies).filter((a) => a.account !== account);
+  others.sort((a, b) => (a.profile?.signedInAt || 0) - (b.profile?.signedInAt || 0));
+  while (others.length >= MAX_ACCOUNTS) {
+    const oldest = others.shift();
+    await logoutAtSms(trustedBackend(oldest.profile?.backend), oldest.profile?.schoolUUID, oldest.refreshToken);
+    clearAccount(response.cookies, oldest.account);
+  }
+  writeAccount(response.cookies, account, {
+    accessToken: exchanged.accessToken,
+    refreshToken: exchanged.refreshToken,
+    profile: {
+      userId: exchanged.userId,
+      email: exchanged.email || "",
+      schoolUUID: exchanged.schoolUUID || schoolUUID,
+      schoolName: schoolName || exchanged.schoolName || "",
+      // The counselor's dummy student (view-as link, DEMO_USER=Y) opens the dashboard in dummy mode with its demo data and
+      // grade look, like the legacy isDemoUser. The role id lets the sidebar menu load when the dashboard details have none.
+      demoUser: String(exchanged.demoUser || "").toUpperCase() === "Y",
+      // The demo row the counselor picked at "view as user" (legacy session DEMO_DASHBOARD_USER), sent by the backend on the
+      // hand-off URL. Only for a demo account; digits only.
+      demoEntityId:
+        String(exchanged.demoUser || "").toUpperCase() === "Y" && /^\d{1,10}$/.test(url.searchParams.get("demoEntityId") || "")
+          ? Number(url.searchParams.get("demoEntityId"))
+          : null,
+      roleId: Number.isInteger(Number(exchanged.roleId)) && Number(exchanged.roleId) > 0 ? Number(exchanged.roleId) : null,
+      backend,
+      signedInAt: Date.now(),
+    },
+  });
   // The rest of this student's session (every Server Action after this
   // point) must keep hitting the SAME backend that issued the token, not
   // whatever NEXT_PUBLIC_BACKEND_BASE_URL defaults to — persist it the same
