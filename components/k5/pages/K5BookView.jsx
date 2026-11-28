@@ -19,8 +19,8 @@ import { useStudentDashboardData } from "@/hooks/useStudentDashboardData";
 import { resolveTimezone, DUMMY_STUDENT_TIMEZONE } from "@/utils/calendarEvents";
 import { useK5ThemeProps } from "@/components/k5/useK5ThemeProps";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { getAssignedTeachersForAllCourses, getClassCalculationForGrownUps, getStudentBookedClasses, submitBookClassSlot } from "@/services/bookClassApi";
-import { getSlotEnd, getSlotState } from "@/utils/bookClass";
+import { getAssignedTeachersForAllCourses, getClassCalculationForGrownUps, getStudentBookedClasses, getTeacherWeeklySlots, submitBookClassSlot } from "@/services/bookClassApi";
+import { currentWeek, getSlotEnd, getSlotState } from "@/utils/bookClass";
 import { getCourseSlots } from "@/utils/bookClassClient";
 import { courseTint, subjectStyle } from "@/utils/k5Calendar";
 import { useTeacherLabel } from "@/hooks/useTeacherLabel";
@@ -348,8 +348,10 @@ function Tickets({ perWeek, left, color }) {
   const total = Math.max(perWeek, left, 0);
   const shown = Math.min(total, MAX_TICKETS);
   const used = Math.max(total - left, 0);
-  const monday = startOfWeek(new Date(), { weekStartsOn: 1 });
-  const range = format(monday, "MMM d") + " – " + format(addDays(monday, 4), "d");
+  // Sunday-start, like the backend's booking week; the label shows that week's Monday–Friday class days.
+  const monday = addDays(startOfWeek(new Date(), { weekStartsOn: 0 }), 1);
+  const friday = addDays(monday, 4);
+  const range = format(monday, "MMM d") + " – " + format(friday, monday.getMonth() === friday.getMonth() ? "d" : "MMM d");
   return (
     <section
       aria-labelledby="k5-tix"
@@ -420,7 +422,7 @@ function useBookSlots(picked, halfHour = false) {
     staleTime: 0,
   });
   const slots = slotsQuery.data;
-  const week = slots?.teacherWeeklyTimeCurrLiveClass?.teacherAssignTimeWeekList?.[0];
+  const week = currentWeek(slots);
   return {
     dummy,
     teacher,
@@ -465,7 +467,7 @@ function useAllCourseSlots(options, enabled) {
   const courses = options.map((option, i) => {
     const data = queries[i]?.data;
     const slots = data?.slots ?? null;
-    return { option, teacher: data?.teacher ?? null, slots, week: slots?.teacherWeeklyTimeCurrLiveClass?.teacherAssignTimeWeekList?.[0] };
+    return { option, teacher: data?.teacher ?? null, slots, week: currentWeek(slots) };
   });
   const loading = enabled && (!dummy.settled || queries.some((q) => q.isLoading));
   return { loading, courses };

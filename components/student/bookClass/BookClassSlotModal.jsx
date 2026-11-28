@@ -8,7 +8,7 @@ import { submitBookClassSlot } from "@/services/bookClassApi";
 import { getCourseSlots } from "@/utils/bookClassClient";
 import { useDummyStudent } from "@/hooks/useDummyStudent";
 import { useDashboardContext } from "@/hooks/useDashboardContext";
-import { getDayHeading, getSlotEnd, getSlotState } from "@/utils/bookClass";
+import { currentWeek, getDayHeading, getSlotEnd, getSlotState } from "@/utils/bookClass";
 
 const UNKNOWN_OUTCOME =
   "We could not confirm whether your class was booked. Please refresh the page and check your booked classes before trying again.";
@@ -109,7 +109,7 @@ export function BookClassSlotModal({ course, onClose, onBooked }) {
   const teacher = courseQuery.data?.teacher;
   const teacherAssigned = teacher?.teacherAssigned === "YES";
   const slots = courseQuery.data?.slots ?? undefined;
-  const week = slots?.teacherWeeklyTimeCurrLiveClass?.teacherAssignTimeWeekList?.[0];
+  const week = currentWeek(slots);
   const days = week?.teacherAllDataInOneList ?? [];
   const skipDates = new Set(slots?.skipDateList ?? []);
 
