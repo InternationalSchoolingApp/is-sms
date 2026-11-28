@@ -5,7 +5,7 @@ import { openLmsLink } from "@/utils/lmsCourseLink";
 import Image from "next/image";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { ChevronDown, GraduationCap, KeyRound, Loader2, LogOut, Menu, MessageCircle, MoreVertical, Palette, ShoppingCart, Smartphone, User, UserPlus } from "lucide-react";
+import { ChevronDown, KeyRound, Loader2, LogOut, Menu, MessageCircle, MoreVertical, Palette, ShoppingCart, Smartphone, User, UserPlus } from "lucide-react";
 import toast from "react-hot-toast";
 import { AppDownloadDialog } from "@/components/k5/AppDownloadDialog";
 import { useQuery } from "@tanstack/react-query";
@@ -119,14 +119,14 @@ export function K5Header({ userId, schoolUUID, schoolName, logoUrl, schoolWebsit
 
   return (
     <header className="sticky top-[var(--maintenance-banner-h,0px)] z-30 border-b-4 border-k5-line bg-k5-card">
-      <div className="mx-auto flex max-w-[100%] flex-wrap items-center gap-3 px-5 py-2.5 max-[760px]:flex-nowrap max-[760px]:px-3 in-data-[hand=left]:flex-row-reverse">
+      <div className="mx-auto flex max-w-[100%] flex-wrap items-center gap-3 px-5 py-2.5 max-[760px]:flex-nowrap max-[760px]:gap-2 max-[760px]:px-2 in-data-[hand=left]:flex-row-reverse">
         <button
           type="button"
           aria-label="Menu"
           aria-controls="k5-sidenav"
           aria-expanded={navOpen}
           onClick={onMenu}
-          className="flex h-[52px] w-[52px] items-center justify-center rounded-2xl border-[3px] border-k5-line bg-k5-card text-k5-ac"
+          className="flex h-[52px] w-[52px] items-center justify-center rounded-2xl border-[3px] border-k5-line bg-k5-card text-k5-ac max-[760px]:h-[46px] max-[760px]:w-[46px]"
         >
           <Menu className="h-6 w-6" strokeWidth={2.8} aria-hidden="true" />
         </button>
@@ -137,7 +137,7 @@ export function K5Header({ userId, schoolUUID, schoolName, logoUrl, schoolWebsit
         {/* Legacy header: the logo opens the school's website in a new tab (schoolSettingsLinks.schoolWebsite). */}
         {(() => {
           const logo = logoUrl ? (
-            <Image src={logoUrl} alt={schoolName || ""} width={220} height={44} className="h-11 w-auto max-w-[220px] object-contain max-[760px]:h-9 max-[760px]:max-w-[170px]" unoptimized />
+            <Image src={logoUrl} alt={schoolName || ""} width={220} height={44} className="h-11 w-auto max-w-[220px] object-contain max-[760px]:h-9 max-[760px]:max-w-[140px]" unoptimized />
           ) : (
             <span className="flex flex-col">
               <span className="font-k5-display text-[22px] font-semibold leading-tight text-k5-brand">{schoolName}</span>
@@ -233,7 +233,8 @@ export function K5Header({ userId, schoolUUID, schoolName, logoUrl, schoolWebsit
           aria-checked={lms}
           data-pin="lms"
           onClick={openLms}
-          className="k5h-hdbtn flex min-h-12 items-center gap-2.5 rounded-full border-[3px] border-k5-line bg-k5-card py-0 pl-2 pr-4 text-[15px] font-black text-k5-mut max-[760px]:hidden"
+          aria-label="LMS"
+          className="k5h-hdbtn flex min-h-12 items-center gap-2.5 rounded-full border-[3px] border-k5-line bg-k5-card py-0 pl-2 pr-4 text-[15px] font-black text-k5-mut max-[760px]:min-h-[46px] max-[760px]:gap-1.5 max-[760px]:pl-1.5 max-[760px]:pr-2.5 max-[760px]:text-[13px]"
         >
           <span className={`relative block h-7 w-12 rounded-full transition-colors ${lms ? "bg-k5-ac" : "bg-k5-line"}`}>
             <span className={`absolute top-[3px] block h-[22px] w-[22px] rounded-full bg-white transition-transform ${lms ? "translate-x-[23px]" : "translate-x-[3px]"}`} />
@@ -332,7 +333,7 @@ export function K5Header({ userId, schoolUUID, schoolName, logoUrl, schoolWebsit
             aria-haspopup="menu"
             aria-expanded={moreOpen}
             aria-label="More options"
-            className="flex h-[52px] w-[52px] cursor-pointer items-center justify-center rounded-2xl border-[3px] border-k5-line bg-k5-card text-k5-ink"
+            className="flex h-[52px] w-[52px] cursor-pointer items-center justify-center rounded-2xl border-[3px] border-k5-line bg-k5-card text-k5-ink max-[760px]:h-[46px] max-[760px]:w-[46px]"
           >
             <MoreVertical className="h-6 w-6" strokeWidth={2.8} aria-hidden="true" />
           </button>
@@ -430,19 +431,6 @@ export function K5Header({ userId, schoolUUID, schoolName, logoUrl, schoolWebsit
                     Communication
                   </MoreItem>
                 )}
-                <MoreItem
-                  icon={
-                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-k5-act">
-                      <GraduationCap className="h-5 w-5 text-k5-acx" aria-hidden="true" />
-                    </span>
-                  }
-                  onClick={() => {
-                    setMoreOpen(false);
-                    openLms();
-                  }}
-                >
-                  LMS
-                </MoreItem>
                 <span aria-hidden="true" className="mx-1.5 my-1 block h-0.5 bg-k5-line" />
                 <MoreItem
                   danger
