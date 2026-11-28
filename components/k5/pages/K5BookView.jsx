@@ -14,6 +14,9 @@ import { buddyNameOf } from "@/constant/appearance";
 import { useDummyStudent } from "@/hooks/useDummyStudent";
 import { useK5CourseColors } from "@/hooks/useK5CourseColors";
 import { useDashboardContext } from "@/hooks/useDashboardContext";
+import { useK5CalendarModel } from "@/hooks/useK5CalendarModel";
+import { useStudentDashboardData } from "@/hooks/useStudentDashboardData";
+import { resolveTimezone, DUMMY_STUDENT_TIMEZONE } from "@/utils/calendarEvents";
 import { useK5ThemeProps } from "@/components/k5/useK5ThemeProps";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { getAssignedTeachersForAllCourses, getClassCalculationForGrownUps, getStudentBookedClasses, submitBookClassSlot } from "@/services/bookClassApi";
@@ -1186,6 +1189,15 @@ export function K5BookView({ details, subjects, course, onShowBooked, onBooked, 
   const book = useBookSlots(picked, allSlots && !demandOff);
   const dayFirst = !middle;
 
+  // When today is a holiday, the buddy names it instead of the booking intro. Same school calendar the home
+  // planner reads (shared react-query cache), in the student's timezone (Asia/Singapore when missing/invalid).
+  const { context } = useDashboardContext();
+  const dashboardData = useStudentDashboardData({ schoolUUID: context?.schoolUUID, userId: context?.userId });
+  const bookTimezone = book.dummy.enabled ? DUMMY_STUDENT_TIMEZONE : resolveTimezone(dashboardData.userTimezone);
+  const holidayModel = useK5CalendarModel({ schoolUUID: context?.schoolUUID, userId: context?.userId, timezone: bookTimezone, prefetchMonth: false });
+  const todayHoliday = holidayModel.days?.[holidayModel.todayKey]?.holidays?.[0] || null;
+  const holidayName = todayHoliday ? todayHoliday.title || todayHoliday.eventTitle || "Holiday" : "";
+
   const allMode = subjects.length === 1 && subjects[0].subjectId === 0;
   const allQuery = useQuery({
     queryKey: ["book-class-all-courses", course.studentStandardId, book.dummy.key],
@@ -1436,6 +1448,15 @@ export function K5BookView({ details, subjects, course, onShowBooked, onBooked, 
   // The three steps: the section of the page, and the whole body of the Grade 6–8 "Book a Class" dialog.
   const flow = (
     <>
+          {holidayName && (
+            <div role="note" className="flex items-start gap-2.5 rounded-[18px] border-[2px] border-k5-red bg-k5-rt px-3.5 py-2.5 text-k5-ink">
+              <Info className="mt-0.5 h-5 w-5 flex-none text-k5-red" aria-hidden="true" />
+              <p className="m-0 text-[19px] font-extrabold leading-snug">
+                {holidayName}
+                <span className="mt-0.5 block text-[14px] font-bold text-k5-mut">There will be no classes during this time!</span>
+              </p>
+            </div>
+          )}
           <BuddyStrip say={say} step={step} />
           <StepPills step={step} />
           <div className="flex flex-wrap items-center gap-3">

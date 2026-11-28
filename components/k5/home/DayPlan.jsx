@@ -189,7 +189,7 @@ function NoClassFace() {
 }
 
 /** Reason card for a day without classes (holiday / weekend / free day / self-study day). */
-export function NoClassDay({ reason, isToday, onOpen, clue }) {
+export function NoClassDay({ reason, isToday, onOpen, clue, firstName = "" }) {
   // console.log("NoClassDay reason:", reason, "isToday:", isToday, "onOpen:", onOpen);
   const Wrap = onOpen ? "button" : "div";
   // A holiday card is red like the Holiday colour clue (flag in a red circle); the other reasons are the mockup's green card with the
@@ -218,7 +218,13 @@ export function NoClassDay({ reason, isToday, onOpen, clue }) {
         <h3 className="m-0 font-k5-display text-[30px] font-semibold leading-[1.1] text-k5-ink">
           {reason.kind === "holiday" ? reason.title : isToday ? (reason.kind === "study" ? reason.title : reason.title) : reason.title}
         </h3>
-        {!holiday && <p className="m-0 text-[17px] font-extrabold text-k5-ink">{reason.text}</p>}
+        {holiday ? (
+          <p className="m-0 mt-3 text-[17px] font-semibold text-k5-ink">
+            {isToday ? `There are no classes today. Enjoy your day${firstName ? `, ${firstName}` : ""}!` : "There are no classes on this day."}
+          </p>
+        ) : (
+          <p className="m-0 mt-3 text-[17px] font-semibold text-k5-ink">{reason.text}</p>
+        )}
       </div>
     </Wrap>
   );
@@ -328,7 +334,7 @@ export function DayPlan({ dateKey, todayKey, now, days, clue, isPreK, isSelfStud
         </div>
       ) : (
         <>
-          <NoClassDay reason={isChristmasKey(dateKey) ? { kind: "christmas", title: "Merry Christmas!", text: `It's Christmas Day! No school. Have a magical day${firstName ? `, ${firstName}` : ""}!` } : noClassReason(dateKey, day, { isSelfStudy, firstName })} isToday={isToday} clue={clue} onOpen={day.holidays.length ? () => onOpen(day.holidays[0]) : undefined} />
+          <NoClassDay reason={isChristmasKey(dateKey) ? { kind: "christmas", title: "Merry Christmas!", text: `It's Christmas Day! No school. Have a magical day${firstName ? `, ${firstName}` : ""}!` } : noClassReason(dateKey, day, { isSelfStudy, firstName })} isToday={isToday} clue={clue} firstName={firstName} onOpen={day.holidays.length ? () => onOpen(day.holidays[0]) : undefined} />
         </>
       )}
 

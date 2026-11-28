@@ -633,7 +633,7 @@ export function PicoGuide({ userId, firstName, schoolName, home = true, welcomeE
             }`}
           />
           <div className="relative flex items-center justify-between gap-2">
-            <span className="text-sm font-black uppercase tracking-[0.08em] text-k5-vi">{buddy.name} says</span>
+            <span className="text-sm font-black uppercase tracking-[0.08em] text-k5-vi">Ask {buddy.name}</span>
             <div className="flex gap-1.5">
               {supported && (
                 <button

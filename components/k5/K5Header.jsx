@@ -5,7 +5,7 @@ import { openLmsLink } from "@/utils/lmsCourseLink";
 import Image from "next/image";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { ChevronDown, KeyRound, Loader2, LogOut, Menu, MessageCircle, MoreVertical, Palette, ShoppingCart, Smartphone, User, UserPlus } from "lucide-react";
+import { ChevronDown, GraduationCap, KeyRound, Loader2, LogOut, Menu, MessageCircle, MoreVertical, Palette, ShoppingCart, Smartphone, User, UserPlus } from "lucide-react";
 import toast from "react-hot-toast";
 import { AppDownloadDialog } from "@/components/k5/AppDownloadDialog";
 import { useQuery } from "@tanstack/react-query";
@@ -176,8 +176,8 @@ export function K5Header({ userId, schoolUUID, schoolName, logoUrl, schoolWebsit
           type="button"
           onClick={onAppearance}
           aria-haspopup="dialog"
-          aria-label="Appearance"
-          title="Appearance"
+          aria-label="Pick your Look"
+          title="Pick your Look"
           data-pin="look"
           className="k5h-hdbtn flex h-[52px] w-[52px] cursor-pointer items-center justify-center rounded-full border-[3px] border-k5-line bg-k5-card p-0 shadow-k5-btn max-[760px]:hidden"
         >
@@ -282,10 +282,6 @@ export function K5Header({ userId, schoolUUID, schoolName, logoUrl, schoolWebsit
             <>
               <div className="fixed inset-0 z-40" aria-hidden="true" onClick={() => setMenuOpen(false)} />
               <div role="menu" className="k5-zoom-in origin-top-right in-data-[hand=left]:origin-top-left absolute right-0 in-data-[hand=left]:right-auto in-data-[hand=left]:left-0 z-50 mt-2 w-60 overflow-hidden rounded-[22px] border-[3px] border-k5-line bg-k5-card shadow-k5-chunky">
-                <div className="flex items-center gap-2 bg-k5-ac px-4 py-3 text-white">
-                  <User className="h-5 w-5" aria-hidden="true" />
-                  <span className="font-k5-display text-base font-semibold">{displayName}</span>
-                </div>
                 <MenuItem
                   Icon={User}
                   label="My Profile"
@@ -414,6 +410,38 @@ export function K5Header({ userId, schoolUUID, schoolName, logoUrl, schoolWebsit
                   }}
                 >
                   Get the App
+                </MoreItem>
+                {inboxHref && (
+                  <MoreItem
+                    icon={
+                      <span className="relative flex h-10 w-10 items-center justify-center rounded-xl bg-k5-act">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="text-k5-acx" aria-hidden="true">
+                          <rect x="3" y="5" width="18" height="14" rx="3" />
+                          <path d="M3.5 7.5l8.5 6 8.5-6" />
+                        </svg>
+                        <InboxBadge className="absolute -right-1 -top-1 border-2 border-k5-card px-1 text-[10px]" />
+                      </span>
+                    }
+                    onClick={() => {
+                      setMoreOpen(false);
+                      router.push(inboxHref);
+                    }}
+                  >
+                    Communication
+                  </MoreItem>
+                )}
+                <MoreItem
+                  icon={
+                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-k5-act">
+                      <GraduationCap className="h-5 w-5 text-k5-acx" aria-hidden="true" />
+                    </span>
+                  }
+                  onClick={() => {
+                    setMoreOpen(false);
+                    openLms();
+                  }}
+                >
+                  LMS
                 </MoreItem>
                 <span aria-hidden="true" className="mx-1.5 my-1 block h-0.5 bg-k5-line" />
                 <MoreItem
