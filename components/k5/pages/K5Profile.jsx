@@ -562,7 +562,7 @@ export function K5Profile({ model, isLoading, error, onRetry, onBack, onDownload
               disabled={!editor.dirtyCount || editor.busy}
               className={`${BTN_BASE} border-[#13803F] bg-[#13803F] text-white shadow-[0_4px_0_#0B5A2B]`}
             >
-              {editor.busy ? "Saving…" : editor.dirtyCount ? `Bulk Save (${editor.dirtyCount})` : "Bulk Save"}
+              {editor.busy ? "Saving…" : editor.dirtyCount ? `Save (${editor.dirtyCount})` : "Save"}
             </button>
           )}
         </div>

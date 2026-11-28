@@ -45,6 +45,16 @@ export function getSlotState(slot, day, { timeZoneName, showSlotAfter }) {
   return "closed";
 }
 
+/**
+ * This week's slots from get-teacher-time-to-show-weekly-calendar as one block. A week that crosses into a new month
+ * comes back split per month (e.g. Nov 29–30, then Dec 1–5), so every block's days are joined; null when there's no week.
+ */
+export function currentWeek(slots) {
+  const blocks = slots?.teacherWeeklyTimeCurrLiveClass?.teacherAssignTimeWeekList ?? [];
+  if (blocks.length === 0) return null;
+  return { ...blocks[0], teacherAllDataInOneList: blocks.flatMap((b) => b.teacherAllDataInOneList ?? []) };
+}
+
 /** Booking window end, same arithmetic as legacy calculateEndDateTime. */
 export function getSlotEnd(bookedStartDate, durationMinutes) {
   const start = parseSlot(bookedStartDate);

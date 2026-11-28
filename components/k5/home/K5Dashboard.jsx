@@ -239,7 +239,7 @@ function ClassCard({ live, next, liveActivity, onJoin, onOpenActivity, classesHr
         </button>
       ) : (
         <ClassesLink href={classesHref} className="flex h-[46px] items-center justify-center rounded-[23px] bg-[#FDDC75] font-k5-display text-[17px] font-semibold text-[#1E2242] no-underline shadow-[0_4px_0_#D9A21E]">
-          Go to my classes
+          Go to My Classes
         </ClassesLink>
       )}
     </div>
@@ -358,7 +358,7 @@ const itemSub = (event) => {
 };
 
 /** Today's Goal: done / total ring over today's classes, activities and assignments due today, what is still to do (live class first), and a button to My Classes. */
-function TodayGoal({ classes, activities = [], assignments = [], classesHref, playGames = false, gamesHref, holidayName = "" }) {
+function TodayGoal({ classes, activities = [], assignments = [], classesHref, playGames = false, gamesHref, holidayName = "", firstName = "" }) {
   // Everything of today: classes, school activities and the assignments due today (an assignment is done once it is handed in).
   const items = [
     ...classes.map((c) => ({ id: c.id, name: classTitle(c), sub: itemSub(c), live: c.k5Status === "live", done: c.k5Status === "done" })),
@@ -379,7 +379,7 @@ function TodayGoal({ classes, activities = [], assignments = [], classesHref, pl
   // Classes and activities only (the empty-day line); the games card itself waits for today's assignments too (gameAccess).
   const planCount = classes.length + activities.length;
   return (
-    <section aria-label="Today's Goal" data-pin="goal" className={`${SECTION_CARD} min-h-[262px] min-w-[300px] flex-[1_1_0] gap-4 rounded-[30px] py-[18px] pl-[22px] pr-4 max-[420px]:pl-4 max-[760px]:min-w-0 max-[760px]:basis-full @min-[844px]:[contain:size]`}>
+    <section aria-label="Today's Goal" data-pin="goal" className={`${SECTION_CARD} min-h-[262px] min-w-[300px] flex-[1_1_0] gap-4 rounded-[30px] py-[18px] pl-[22px] pr-4 max-[420px]:pl-4 max-[760px]:min-w-0 max-[760px]:basis-full ${shown.length ? "@min-[844px]:[contain:size]" : ""}`}>
       <h2 className="dash-h2 m-0 flex items-center gap-2 text-[21px] font-semibold max-[420px]:justify-center">
         <span className="dash-ico flex h-8 w-8 items-center justify-center rounded-full bg-[#FFF1C7] text-[#C27C00]">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" aria-hidden="true">
@@ -404,22 +404,23 @@ function TodayGoal({ classes, activities = [], assignments = [], classesHref, pl
             </div>
           </div>
         )}
-        <div className="flex min-w-0 flex-1 flex-col gap-3 max-[420px]:w-full @min-[844px]:min-h-0 @min-[844px]:overflow-y-auto @min-[844px]:[justify-content:safe_center]">
+        <div className={`flex min-w-0 flex-1 flex-col gap-3 max-[420px]:w-full @min-[844px]:min-h-0 @min-[844px]:[justify-content:safe_center] ${shown.length ? "@min-[844px]:overflow-y-auto" : ""}`}>
         {playGames ? (
           // Every class, activity and assignment of the day is over (or there are none): the games card moves to the top and the list of the day sits below it. Tapping goes to My Classes, where Your Games slides open.
           <Link
             href={gamesHref}
-            className="group flex min-w-0 flex-1 flex-col items-start gap-2 max-[420px]:w-full rounded-[20px] border-[3px] border-[#3FB76D] bg-gradient-to-br from-[#E6F8EC] to-[#BDEBCD] px-4 py-3 text-k5-ink no-underline shadow-[0_5px_0_#249A50] transition-transform hover:-translate-y-0.5"
+            className="group flex min-w-0 flex-1 flex-col items-center gap-2 text-center max-[420px]:w-full rounded-[20px] border-[3px] border-[#3FB76D] bg-gradient-to-br from-[#E6F8EC] to-[#BDEBCD] px-4 py-3 text-k5-ink no-underline shadow-[0_5px_0_#249A50] transition-transform hover:-translate-y-0.5"
           >
             <span className="flex items-center gap-2.5">
               <span aria-hidden="true" className="lmgi flex h-10 w-10 flex-none items-center justify-center rounded-full border-[3px] border-[#3FB76D] bg-white text-[#1F7A3A]">
                 <Gamepad2 className="h-5 w-5" strokeWidth={2.4} />
               </span>
-              <span className="flex flex-col leading-[1.15]">
-                <span className="text-base font-semibold">{planCount ? "Classes done. Great job!" : holidayName || "No classes today!"}</span>
-                <span className="font-k5-body text-xs font-bold text-k5-mut">Time to play a game</span>
-              </span>
+              <span className="text-base font-semibold">{planCount ? "Classes done. Great job!" : holidayName || "No classes today!"}</span>
             </span>
+            {!planCount && (
+              <span className="font-k5-body text-[13px] font-bold text-k5-mut">There are no classes today. Enjoy your day{firstName ? `, ${firstName}` : ""}!</span>
+            )}
+            {/* <span className="font-k5-body text-xs font-bold text-k5-mut">Time to play a game</span> */}
             <span className="flex min-h-9 items-center gap-1.5 rounded-full bg-[#1F9D55] px-4 text-[15px] font-semibold text-white shadow-[0_3px_0_#145A29]">
               <Gamepad2 className="h-4 w-4" strokeWidth={2.4} aria-hidden="true" />
               Play games
@@ -455,7 +456,7 @@ function TodayGoal({ classes, activities = [], assignments = [], classesHref, pl
       </div>
       <ClassesLink href={classesHref} className="dash-btn mt-auto flex min-h-11 items-center justify-center gap-2 rounded-[22px] bg-k5-ac font-k5-display text-base font-semibold text-white no-underline shadow-[0_4px_0_var(--k5-acd)]">
         <CalendarDays className="h-[18px] w-[18px]" strokeWidth={2.4} aria-hidden="true" />
-        Go to my classes
+        Go to My Classes
       </ClassesLink>
     </section>
   );
@@ -570,7 +571,7 @@ export function K5Dashboard({ now, timezone, days, todayKey, isLoading, firstNam
     <div data-dash={look} className="k5-dash-rise @container flex flex-col gap-6 font-k5-display">
       <div className={ROW}>
         <Hero look={look} now={now} timezone={timezone} firstName={firstName} live={live} next={next} liveActivity={liveActivity} onJoin={onJoin} onOpenActivity={onOpenActivity} classesHref={classesHref} />
-        <TodayGoal classes={classes} activities={today.activities} assignments={today.assignments} classesHref={classesHref} playGames={playGames} gamesHref={gamesHref} holidayName={holidayName} />
+        <TodayGoal classes={classes} activities={today.activities} assignments={today.assignments} classesHref={classesHref} playGames={playGames} gamesHref={gamesHref} holidayName={holidayName} firstName={firstName} />
       </div>
       <div className={ROW}>
         <MyPerformanceCard firstInitial={firstName.charAt(0).toUpperCase()} />

@@ -184,14 +184,17 @@ export function DashboardLoadingSkeleton({ hand }) {
       <span className="sr-only">Loading your dashboard…</span>
 
       <div aria-hidden="true" className={`flex h-[72px] flex-none items-center justify-between gap-3 border-b border-slate-200 bg-white px-5 dark:border-[#33416b] dark:bg-[#1a2547] max-[760px]:h-14 max-[760px]:px-3 ${FLIP}`}>
-        <div className="flex items-center gap-3">
-          <Skeleton className={`h-11 w-11 rounded-xl ${SK}`} />
-          <Skeleton className={`h-8 w-44 rounded-lg max-[760px]:w-28 ${SK}`} />
+        <div className="flex items-center gap-3 max-[760px]:gap-2">
+          <Skeleton className={`h-11 w-11 rounded-xl max-[760px]:h-[46px] max-[760px]:w-[46px] ${SK}`} />
+          <Skeleton className={`h-8 w-44 rounded-lg max-[760px]:w-32 ${SK}`} />
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 max-[760px]:gap-2">
           <Skeleton className={`h-11 w-11 rounded-full max-[760px]:hidden ${SK}`} />
           <Skeleton className={`h-11 w-32 rounded-full max-[760px]:hidden ${SK}`} />
-          <Skeleton className={`h-12 w-52 rounded-full max-[760px]:h-10 max-[760px]:w-32 ${SK}`} />
+          {/* Welcome chip (desktop); on mobile it moves into the ⋮ menu, so show the LMS pill + the ⋮ button instead. */}
+          <Skeleton className={`h-12 w-52 rounded-full max-[760px]:hidden ${SK}`} />
+          <Skeleton className={`hidden h-[46px] w-[72px] rounded-full max-[760px]:block ${SK}`} />
+          <Skeleton className={`hidden h-[46px] w-[46px] rounded-2xl max-[760px]:block ${SK}`} />
         </div>
       </div>
 

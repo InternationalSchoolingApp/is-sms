@@ -70,7 +70,7 @@ export function AppearanceDialog({ open, onClose, firstName = "" }) {
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent showCloseButton={false} {...themeProps}>
         {/* Sticky header */}
-        <div className="sticky top-0 z-10 flex items-center gap-3.5 rounded-t-[28px] bg-k5-card px-[26px] pb-3 pt-[26px] pr-[78px] max-[480px]:px-4 max-[480px]:pt-4">
+        <div className="sticky top-0 z-10 flex items-center gap-3.5 rounded-t-[28px] bg-k5-card px-[26px] pb-3 pt-[26px] pr-[78px] max-[480px]:pl-4 max-[480px]:pr-[66px] max-[480px]:pt-4">
           <span className="flex h-16 w-16 flex-none items-center justify-center rounded-[20px] bg-k5-yt">
             <svg width="40" height="40" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M12 3a9 9 0 1 0 0 18c1.2 0 2-.8 2-1.8 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4c0-4.4-4-8-9-8z" fill="#FFC531" stroke="#A16207" strokeWidth="1.4" />
@@ -80,9 +80,9 @@ export function AppearanceDialog({ open, onClose, firstName = "" }) {
             </svg>
           </span>
           <div className="flex flex-col gap-0.5">
-            <DialogTitle className="m-0 font-k5-display text-[30px] font-semibold leading-[1.1]">Make it yours!</DialogTitle>
-            <DialogDescription className="m-0 text-base font-bold text-k5-mut">
-              {canCustomize ? "Pick your look. It changes right away!" : "Your school picked this look for you."}
+            <DialogTitle className="m-0 font-k5-display text-[30px] font-semibold leading-[1.1]">Pick your look. Make it yours!</DialogTitle>
+            <DialogDescription className={canCustomize ? "sr-only" : "m-0 text-base font-bold text-k5-mut"}>
+              {canCustomize ? "Choose your theme, colors, text size and buddy." : "Your school picked this look for you."}
             </DialogDescription>
           </div>
           <button
@@ -118,7 +118,7 @@ export function AppearanceDialog({ open, onClose, firstName = "" }) {
             onClick={handleSave}
             className="min-h-[54px] cursor-pointer rounded-full border-none bg-[#FFC531] px-8 font-k5-display text-[21px] font-semibold text-[#1C2640] shadow-[0_5px_0_#C9930A] disabled:cursor-default disabled:opacity-40 disabled:shadow-none"
           >
-            Looks great! &amp; Save
+            Looks Great. Let&apos;s Save It!
           </button>
         </div>
         <span className="sr-only">{buddyName} is your buddy.</span>
